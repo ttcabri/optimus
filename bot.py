@@ -141,12 +141,6 @@ async def main() -> None:
             logging.warning(f"FLSWEEP fail {e}")
     asyncio.get_event_loop().create_task(_sweep0())
 
-    async def _ps0():  # разведка сайта Паспортного сервиса (временно)
-        await asyncio.sleep(10)
-        from services import passport as _ps
-        await _ps.diag()
-    asyncio.get_event_loop().create_task(_ps0())
-
     import webserver
     webserver.BOT = bot
     await start_web()
