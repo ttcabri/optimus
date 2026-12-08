@@ -106,6 +106,22 @@ async def main() -> None:
             st["reminders"] = rem
             changed = True
             open(_flag5, "w").write("1")
+        _flag6 = _os.path.join(_os.path.dirname(_os.path.abspath(_DBP)), "mig_ww3")
+        if not _os.path.exists(_flag6):  # 8.12: werk.nl 2/4, срок 20.12 + письмо Kloek 9.12
+            _tw = ("💼 werk.nl: нужно ещё 2 отклика до 20.12 (сейчас 2 из 4: CV + Pro Industry).\n"
+                   "Готовые варианты: Trigion (werkenbijtrigion.nl, COA / «in opleiding»), Workrate охранник Зволле "
+                   "(youngcapital.nl/vacatures/8637416), письмо Visscher Personeel про стройку. Тексты у Claude.\n"
+                   "После отклика внеси его: werk.nl → Taken → «Extra sollicitatieactiviteit doorgeven».")
+            rem = st.get("reminders") or []
+            add = [("2026-12-09", "10:00", "📮 Kloek: распечатай письмо (2 экз.), подпиши, отправь AANGETEKEND в PostNL, чек сохрани. "
+                                           "Потом email на hr@kloekpallets.com с tonnyjonny312@gmail.com, PDF во вложении."),
+                   ("2026-12-11", "11:00", _tw), ("2026-12-15", "11:00", _tw),
+                   ("2026-12-18", "11:00", "🔴‼️ ПОСЛЕДНИЕ 2 ДНЯ ‼️🔴\n" + _tw)]
+            for i, (d, t, txt) in enumerate(add):
+                rem.append({"id": f"rww3_{i}", "d": d, "at": t, "text": txt, "sent": False})
+            st["reminders"] = rem
+            changed = True
+            open(_flag6, "w").write("1")
         if changed:
             await database.save_quest_state(TELEGRAM_USER_ID, st)
     except Exception as e:
