@@ -21,12 +21,30 @@ URLS = ["https://cologne.pasport.org.ua/solutions/e-queue",
 
 async def diag() -> None:
     """Разведка: что отдаёт сайт серверу. Результат только в логах (PSDIAG)."""
+    import asyncio
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            logger.warning(f"PSDIAG ip {(await c.get('https://ipinfo.io/json')).text[:300]!r}")
+    except Exception as e:
+        logger.warning(f"PSDIAG ip fail {e}")
+
+    def _tls(u):
+        import tls_client
+        s = tls_client.Session(client_identifier="chrome_120", random_tls_extension_order=True)
+        r = s.get(u, headers=HEAD)
+        return r.status_code, r.text
+    for u in URLS:
+        try:
+            code, t = await asyncio.to_thread(_tls, u)
+            logger.warning(f"PSDIAG tls {u} -> {code} len={len(t)} body={t[:120]!r}")
+        except Exception as e:
+            logger.warning(f"PSDIAG tls fail {e}")
     async with httpx.AsyncClient(headers=HEAD, timeout=25, follow_redirects=True) as c:
         for u in URLS:
             try:
                 r = await c.get(u)
                 t = r.text
-                logger.warning(f"PSDIAG {u} -> {r.status_code} {r.url} len={len(t)} cf={'cloudflare' in t.lower()}")
+                logger.warning(f"PSDIAG {u} -> {r.status_code} {r.url} len={len(t)} hdr={dict(r.headers)} body={t[:120]!r}")
                 title = re.search(r"<title>(.*?)</title>", t, re.S)
                 logger.warning(f"PSDIAG title={title.group(1).strip()[:120] if title else None}")
                 for k in ("зайняті", "Кельн", "Köln", "Händel", "csrf", "recaptcha", "turnstile"):
