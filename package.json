@@ -1,0 +1,16 @@
+{
+  "name": "vdvoem",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "cd app && npm ci --include=dev && npx vite build && cd .. && esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=server/dist.mjs",
+    "start": "node server/dist.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.24.0",
+    "pg": "^8.13.0"
+  }
+}

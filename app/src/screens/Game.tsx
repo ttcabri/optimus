@@ -1,0 +1,369 @@
+import { useState } from 'react';
+import { daysTogether, levelOf, other, streakWeeks, useStore, XP_PER_LEVEL } from '../store';
+import { ACHIEVEMENTS, ACH_BY_ID, CATS, catColor, type CatId } from '../data/achievements';
+import { QUESTIONS } from '../data/quiz';
+import { Avatar, BackLink, Icon, Medal, Screen, Spark, Tile, plural, useNav } from '../ui';
+import { useToast } from '../App';
+
+const visibleCats = (adult: boolean) => CATS.filter(c => adult || c.id !== 'adult');
+
+export function Main() {
+  const { s, me, partner } = useStore();
+  const { go } = useNav();
+  const lv = levelOf(s.xp);
+  const days = daysTogether(s);
+  const doneDates = s.dates.filter(d => d.status === 'done').length;
+  const active = s.dates.filter(d => d.status === 'active');
+  const streak = streakWeeks(s);
+  const answered = QUESTIONS.filter(q => s.quiz[s.me][q.id]).length;
+  const pool = ACHIEVEMENTS.filter(a => a.search && !s.achDone[a.id] && (s.adultOn || a.cat !== 'adult'));
+  const week = Math.floor(Date.now() / (7 * 86400000));
+  const suggestion = pool.length ? pool[week % pool.length] : null;
+  const doneList = ACHIEVEMENTS.filter(a => s.achDone[a.id]).sort((x, y) => s.achDone[y.id].localeCompare(s.achDone[x.id]));
+  const row = [...doneList.slice(0, 4), ...ACHIEVEMENTS.filter(a => !s.achDone[a.id] && a.cat !== 'adult').slice(0, Math.max(0, 4 - doneList.length))];
+  const circ = 2 * Math.PI * 40;
+  const today = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  return (
+    <Screen tabs>
+      <div className="row-between" style={{ alignItems: 'flex-end', marginTop: 8 }}>
+        <div className="col" style={{ gap: 2 }}>
+          <span className="cap">{today}</span>
+          <h1 className="large">Мы</h1>
+        </div>
+        <button className="row" style={{ gap: 0 }} onClick={() => go('settings')} aria-label="Профиль и настройки">
+          <Avatar name={me.name} color={me.color} ring />
+          {partner && <div style={{ marginLeft: -10 }}><Avatar name={partner.name} color={partner.color} ring /></div>}
+        </button>
+      </div>
+
+      <div className="card dark" style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+        <svg width="96" height="96" viewBox="0 0 96 96" aria-hidden="true">
+          <circle cx="48" cy="48" r="40" fill="none" stroke="#3A1420" strokeWidth="12" />
+          <circle cx="48" cy="48" r="40" fill="none" stroke="#FF2D55" strokeWidth="12" strokeLinecap="round" strokeDasharray={`${(lv.inLevel / XP_PER_LEVEL) * circ} ${circ}`} transform="rotate(-90 48 48)" />
+          <text x="48" y="57" textAnchor="middle" fontSize="28" fontWeight="700" fill="#fff">{lv.lvl}</text>
+        </svg>
+        <div className="col" style={{ gap: 4 }}>
+          <span className="cap" style={{ color: '#FF2D55' }}>Уровень пары</span>
+          <span style={{ fontSize: 22, fontWeight: 700 }}>{lv.name}</span>
+          <span style={{ fontSize: 15, color: '#AEAEB2' }}>{lv.inLevel} из {XP_PER_LEVEL} XP до уровня {lv.lvl + 1}</span>
+        </div>
+      </div>
+
+      <div className="grid2">
+        <Stat label="Вместе" color="#FF2D55" value={days} unit={plural(days, 'день', 'дня', 'дней')} />
+        <Stat label="Свидания" color="#AF52DE" value={doneDates} />
+        <Stat label="Серия" color="#FF9500" value={streak} unit={plural(streak, 'неделя', 'недели', 'недель')} />
+        <button className="card" style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 6 }} onClick={() => go('wallet')}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: '#FF9500' }}>Искры</span>
+          <span className="row" style={{ gap: 6, fontSize: 32, fontWeight: 700 }}><Spark size={24} />{s.sparks[s.me]}</span>
+        </button>
+      </div>
+
+      {active.length > 0 && (
+        <div className="col">
+          <span className="h2">В процессе</span>
+          <div className="group">
+            {active.map(d => {
+              const a = ACH_BY_ID[d.achId];
+              const wait = d.confirm[s.me] ? 'Ждём подтверждения партнёра' : d.place ? d.place.name : 'Нажми, чтобы продолжить';
+              return (
+                <button key={d.id} className="cell" onClick={() => go('date:' + d.id)}>
+                  <Tile icon={a.icon} color={catColor(a.cat)} />
+                  <div className="cell-main"><span className="cell-title" style={{ fontWeight: 600 }}>{a.name}</span><span className="cell-sub">{wait}</span></div>
+                  <svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="#C7C7CC" strokeWidth="2" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {suggestion && (
+        <div className="col">
+          <span className="h2">Квест на выходные</span>
+          <div className="card row" style={{ gap: 14 }}>
+            <Tile icon={suggestion.icon} color={catColor(suggestion.cat)} size={56} />
+            <div className="cell-main"><span className="h3">{suggestion.name}</span><span className="sub">{suggestion.search} · +{suggestion.xp} XP</span></div>
+            <button className="pill" onClick={() => go('quest:' + suggestion.id)}>Берём</button>
+          </div>
+        </div>
+      )}
+
+      <div className="col">
+        <span className="h2">Анкета пары</span>
+        <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go(answered < 40 ? 'quiz' : 'quizres')}>
+          <Tile icon="list" color="#007AFF" size={48} />
+          <div className="cell-main" style={{ gap: 6 }}>
+            <span className="h3">{answered < 40 ? `Ответов: ${answered} из 40` : 'Анкета заполнена'}</span>
+            <div className="bar"><div style={{ width: `${(answered / 40) * 100}%`, background: '#007AFF' }} /></div>
+          </div>
+          <span style={{ color: '#007AFF', fontWeight: 600 }}>{answered < 40 ? 'Дальше' : 'Совпадения'}</span>
+        </button>
+      </div>
+
+      <div className="col">
+        <div className="row-between"><span className="h2">Ачивки</span><button style={{ color: '#007AFF', fontSize: 17 }} onClick={() => go('ach')}>{Object.keys(s.achDone).length} из {ACHIEVEMENTS.filter(a => s.adultOn || a.cat !== 'adult').length}</button></div>
+        <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: 8, padding: '16px 10px' }}>
+          {row.map(a => (
+            <button key={a.id} className="col" style={{ alignItems: 'center', gap: 6 }} onClick={() => go('quest:' + a.id)}>
+              <Medal a={a} done={!!s.achDone[a.id]} size={60} />
+              <span style={{ fontSize: 12, fontWeight: 500, textAlign: 'center', color: s.achDone[a.id] ? '#000' : '#6C6C70' }}>{a.name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </Screen>
+  );
+}
+
+function Stat({ label, color, value, unit }: { label: string; color: string; value: number; unit?: string }) {
+  return (
+    <div className="card col" style={{ gap: 6 }}>
+      <span style={{ fontSize: 13, fontWeight: 600, color }}>{label}</span>
+      <span style={{ fontSize: 32, fontWeight: 700, letterSpacing: -0.5 }}>{value} {unit && <span style={{ fontSize: 17, fontWeight: 600, color: '#8E8E93' }}>{unit}</span>}</span>
+    </div>
+  );
+}
+
+export function Achievements() {
+  const { s } = useStore();
+  const { go } = useNav();
+  const [cat, setCat] = useState<CatId | 'all'>('all');
+  const cats = visibleCats(s.adultOn).filter(c => cat === 'all' || c.id === cat);
+  const total = ACHIEVEMENTS.filter(a => s.adultOn || a.cat !== 'adult').length;
+  return (
+    <Screen tabs>
+      <div className="row-between" style={{ alignItems: 'flex-end', marginTop: 8 }}>
+        <h1 className="large">Ачивки</h1>
+        <span style={{ fontSize: 17, fontWeight: 600, color: '#8E8E93' }}>{Object.keys(s.achDone).length} из {total}</span>
+      </div>
+      <div style={{ display: 'flex', gap: 8, overflowX: 'auto', margin: '0 -20px', padding: '0 20px 2px' }}>
+        <button className={'chip' + (cat === 'all' ? ' on' : '')} onClick={() => setCat('all')}>Все</button>
+        {visibleCats(s.adultOn).map(c => <button key={c.id} className={'chip' + (cat === c.id ? ' on' : '')} style={{ whiteSpace: 'nowrap' }} onClick={() => setCat(c.id)}>{c.name}</button>)}
+      </div>
+      {cats.map(c => {
+        const list = ACHIEVEMENTS.filter(a => a.cat === c.id);
+        const done = list.filter(a => s.achDone[a.id]).length;
+        return (
+          <div className="col" key={c.id} style={{ gap: 10 }}>
+            <div className="row-between"><span className="h2">{c.name}</span><span className="sub">{done}/{list.length}</span></div>
+            <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', rowGap: 16, columnGap: 4, padding: '16px 8px' }}>
+              {list.map(a => (
+                <button key={a.id} className="col" style={{ alignItems: 'center', gap: 8 }} onClick={() => go('quest:' + a.id)}>
+                  <Medal a={a} done={!!s.achDone[a.id]} size={72} />
+                  <span style={{ fontSize: 13, fontWeight: 600, textAlign: 'center', color: s.achDone[a.id] ? '#000' : '#6C6C70' }}>{a.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </Screen>
+  );
+}
+
+export function Quest({ id }: { id: string }) {
+  const { s, actions } = useStore();
+  const { go } = useNav();
+  const a = ACH_BY_ID[id];
+  if (!a) return <Screen><BackLink label="Назад" /><p>Квест не найден</p></Screen>;
+  const done = !!s.achDone[id];
+  const active = s.dates.find(d => d.achId === id && d.status === 'active');
+  const times = s.dates.filter(d => d.achId === id && d.status === 'done').length;
+  const color = catColor(a.cat);
+  const catName = CATS.find(c => c.id === a.cat)!.name;
+
+  const start = () => {
+    if (a.search) go('search:' + id);
+    else { const did = actions.startQuest(id); go('date:' + did); }
+  };
+
+  return (
+    <Screen>
+      <BackLink label="Ачивки" />
+      <div className="col" style={{ alignItems: 'center', gap: 10 }}>
+        <div className="medal" style={{ width: 128, height: 128, background: done ? color : '#C7C7CC', boxShadow: 'inset 0 0 0 7px rgba(255,255,255,.35)' }}><Icon name={a.icon} size={56} color="#fff" /></div>
+        <h1 className="large" style={{ textAlign: 'center' }}>{a.name}</h1>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+          <span className="tag" style={{ background: color + '22', color: a.cat === 'adult' ? '#000' : color }}>{catName}</span>
+          <span className="tag" style={{ background: '#E3F6E8', color: '#1A7F37' }}>+{a.xp} XP</span>
+          <span className="tag" style={{ background: '#FFF1DC', color: '#8A4B00' }}><Spark size={13} color="#C46A00" />+{a.sparks}</span>
+          {done && <span className="tag" style={{ background: '#E8F1FF', color: '#0062CC' }}>Выполнено{times > 1 ? ` × ${times}` : ''}</span>}
+        </div>
+      </div>
+      <div className="card col" style={{ gap: 6 }}>
+        <span className="cap">Задание</span>
+        <p style={{ margin: 0, fontSize: 17, lineHeight: 1.4 }}>{a.desc}</p>
+      </div>
+      {a.bonuses.length > 0 && (
+        <div className="col">
+          <span className="cap" style={{ paddingLeft: 16 }}>Бонусы внутри</span>
+          <div className="group">
+            {a.bonuses.map(b => (
+              <div className="cell" key={b}><Tile icon="star" color={color === '#1C1C1E' ? '#FF2D55' : color} size={32} /><span className="cell-title" style={{ flex: 1 }}>{b}</span><span style={{ fontWeight: 600, color: '#8E8E93' }}>+15</span></div>
+            ))}
+          </div>
+        </div>
+      )}
+      {a.auto ? (
+        <div className="demo">Эта ачивка откроется сама, когда условие выполнится.</div>
+      ) : active ? (
+        <button className="btn primary" onClick={() => go('date:' + active.id)}>Продолжить квест</button>
+      ) : (
+        <button className="btn primary" onClick={start}>
+          {a.search ? <><Icon name="search" size={20} color="#fff" width={2.4} />Начать и найти место</> : done ? 'Сделать ещё раз' : 'Начать квест'}
+        </button>
+      )}
+      {done && !a.auto && <span className="sub" style={{ textAlign: 'center' }}>Повтор даёт половину XP и искр</span>}
+    </Screen>
+  );
+}
+
+const TOWNS = [
+  { town: 'Девентер', meta: 'рядом с Твелло · около 9 км', note: 'Ближе всего ко второй половинке.' },
+  { town: 'Апелдорн', meta: 'около 14 км от Твелло', note: 'Большой выбор, удобно добираться.' },
+  { town: 'Зволле', meta: 'посередине между вами', note: 'Честно: примерно поровну ехать обоим.' },
+];
+
+export function Search({ id }: { id: string }) {
+  const { actions } = useStore();
+  const { go } = useNav();
+  const a = ACH_BY_ID[id];
+  const [own, setOwn] = useState('');
+  const maps = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+  const pick = (name: string, meta: string) => { const did = actions.startQuest(id, { name, meta }); go('date:' + did); };
+
+  return (
+    <Screen>
+      <BackLink label={a.name} />
+      <div className="col" style={{ gap: 4 }}>
+        <h1 className="large">Где играем?</h1>
+        <span className="sub">Ищем: {a.search?.toLowerCase()}</span>
+      </div>
+      <div className="demo">Пока это ручной поиск: открывай Google Карты, смотри места и выбирай город. Когда подключим ключ Google, здесь появятся конкретные места с рейтингом, ценой и часами работы.</div>
+      {TOWNS.map((t, i) => (
+        <div key={t.town} className="card col" style={{ gap: 12, border: i === 0 ? '2px solid #007AFF' : '2px solid transparent' }}>
+          <div className="row" style={{ alignItems: 'flex-start' }}>
+            <Tile icon={a.icon} color={catColor(a.cat)} size={52} />
+            <div className="cell-main">
+              {i === 0 && <span style={{ fontSize: 12, fontWeight: 700, color: '#007AFF', textTransform: 'uppercase', letterSpacing: 0.4 }}>Лучший вариант</span>}
+              <span className="h3">{a.search} · {t.town}</span>
+              <span className="cell-sub">{t.meta}</span>
+            </div>
+          </div>
+          <span style={{ fontSize: 15, color: '#3A3A3C' }}>{t.note}</span>
+          <div className="grid2" style={{ gap: 8 }}>
+            <a className="btn gray" style={{ height: 40, borderRadius: 12, fontSize: 15, textDecoration: 'none' }} href={maps(`${a.search} ${t.town}`)} target="_blank" rel="noreferrer">Google Карты</a>
+            <button className="btn primary" style={{ height: 40, borderRadius: 12, fontSize: 15 }} onClick={() => pick(`${a.search}, ${t.town}`, t.meta)}>Выбираем</button>
+          </div>
+        </div>
+      ))}
+      <div className="col">
+        <label className="lbl" htmlFor="own">Или впиши своё место</label>
+        <div className="row">
+          <input id="own" className="field" placeholder="Название и город" value={own} onChange={e => setOwn(e.target.value)} />
+          <button className="pill" style={{ height: 50, borderRadius: 14 }} disabled={!own.trim()} onClick={() => pick(own.trim(), 'своё место')}>Ок</button>
+        </div>
+      </div>
+    </Screen>
+  );
+}
+
+export function DateScreen({ id }: { id: string }) {
+  const { s, me, partner, actions } = useStore();
+  const { back, replace } = useNav();
+  const toast = useToast();
+  const d = s.dates.find(x => x.id === id);
+  if (!d) return <Screen><BackLink label="Назад" /><p>Квест не найден</p></Screen>;
+  const a = ACH_BY_ID[d.achId];
+  const num = s.dates.filter(x => x.createdAt <= d.createdAt).length;
+  const done = d.status === 'done';
+  const myRating = d.rating[s.me] ?? 0;
+  const theirRating = d.rating[other(s.me)];
+  const iConfirmed = !!d.confirm[s.me];
+  const theyConfirmed = !!d.confirm[other(s.me)];
+
+  const confirm = () => {
+    if (!iConfirmed && theyConfirmed) toast('Квест выполнен! Ачивка получена');
+    else if (!iConfirmed) toast('Отметили. Ждём подтверждения партнёра');
+    actions.confirmDate(id);
+  };
+
+  return (
+    <Screen>
+      <BackLink label="Назад" />
+      <div className="col" style={{ gap: 4 }}>
+        <span className="cap" style={{ color: done ? '#34C759' : '#FF9500' }}>{done ? `Квест «${a.name}» выполнен` : `Квест «${a.name}» в процессе`}</span>
+        <h1 className="large">Свидание №{num}</h1>
+        {d.place && <span className="sub">{d.place.name}</span>}
+      </div>
+
+      <div className="col">
+        <label className="lbl" htmlFor="when">Когда</label>
+        <input id="when" className="field" placeholder="Например, суббота 19:00" value={d.when} disabled={done} onChange={e => actions.setWhen(id, e.target.value)} />
+      </div>
+
+      <div className="col">
+        <span className="cap" style={{ paddingLeft: 16 }}>Пункты</span>
+        <div className="group">
+          {d.steps.map((st, i) => (
+            <button key={i} className="cell" disabled={done} onClick={() => actions.toggleStep(id, i)} aria-pressed={st.done}>
+              <span className="check" style={{ background: st.done ? '#34C759' : '#fff', border: st.done ? 'none' : '2px solid #C7C7CC' }}><Icon name="check" size={14} color="#fff" width={3.5} /></span>
+              <span className="cell-title" style={{ flex: 1, color: st.done ? '#8E8E93' : '#000' }}>{st.text}</span>
+              {st.bonus && <span style={{ fontWeight: 600, color: '#8E8E93', fontSize: 15 }}>+15</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid2">
+        <div className="card col" style={{ gap: 6 }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: '#34C759' }}>Потратили</span>
+          <div className="row" style={{ gap: 4 }}>
+            <input aria-label="Потратили, евро" type="number" inputMode="decimal" min={0} value={d.spent || ''} placeholder="0" disabled={done} onChange={e => actions.setSpent(id, Number(e.target.value) || 0)} style={{ width: '100%', border: 'none', fontSize: 28, fontWeight: 700, outline: 'none', background: 'transparent', padding: 0 }} />
+            <span style={{ fontSize: 22, fontWeight: 700 }}>€</span>
+          </div>
+          {d.budget !== null && <>
+            <div className="bar" style={{ height: 6 }}><div style={{ width: `${Math.min(100, (d.spent / d.budget) * 100)}%`, background: d.spent > d.budget ? '#FF3B30' : '#34C759' }} /></div>
+            <span style={{ fontSize: 13, color: '#6C6C70' }}>лимит {d.budget} €</span>
+          </>}
+        </div>
+        <div className="card col" style={{ gap: 6 }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: '#FFB800' }}>Твоя оценка</span>
+          <div className="row" style={{ gap: 2 }}>
+            {[1, 2, 3, 4, 5].map(n => (
+              <button key={n} aria-label={`${n} из 5`} onClick={() => actions.rate(id, n)} style={{ fontSize: 26, color: n <= myRating ? '#FFCC00' : '#D1D1D6', lineHeight: 1 }}>★</button>
+            ))}
+          </div>
+          <span style={{ fontSize: 13, color: '#6C6C70' }}>{partner?.name}: {theirRating ? '★'.repeat(theirRating) : 'ещё не оценил(а)'}</span>
+        </div>
+      </div>
+
+      <div className="col">
+        <span className="cap" style={{ paddingLeft: 16 }}>Подтверждение</span>
+        <div className="group">
+          {[me, partner].filter(Boolean).map(u => (
+            <div className="cell" key={u!.id}>
+              <Avatar name={u!.name} color={u!.color} size={36} />
+              <span className="cell-title" style={{ flex: 1 }}>{u!.name}</span>
+              <span style={{ fontSize: 15, fontWeight: 600, color: d.confirm[u!.id] ? '#34C759' : '#8E8E93' }}>{d.confirm[u!.id] ? 'Выполнено' : 'Ждём'}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {done ? (
+        <div className="card row" style={{ gap: 12, background: '#E3F6E8' }}>
+          <Tile icon="check" color="#34C759" size={44} />
+          <div className="cell-main"><span className="h3" style={{ color: '#1A7F37' }}>Ачивка получена</span><span style={{ fontSize: 14, color: '#2E7D32' }}>XP и искры уже начислены</span></div>
+        </div>
+      ) : (
+        <>
+          <button className={'btn ' + (iConfirmed ? 'gray' : 'green')} onClick={confirm}>{iConfirmed ? 'Отменить моё подтверждение' : 'Подтверждаю, выполнено'}</button>
+          <button className="btn danger" onClick={() => { actions.cancelDate(id); back(); replace('main'); }}>Отменить квест</button>
+        </>
+      )}
+    </Screen>
+  );
+}

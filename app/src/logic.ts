@@ -1,0 +1,184 @@
+import { ACH_BY_ID, ACHIEVEMENTS } from './data/achievements';
+
+export type UID = 'a' | 'b';
+export type User = { id: UID; name: string; color: string };
+export type Step = { text: string; done: boolean; bonus: boolean };
+export type Place = { name: string; meta: string; note?: string };
+export type DateRec = {
+  id: string; achId: string; place?: Place; when: string;
+  steps: Step[]; spent: number; budget: number | null;
+  rating: Partial<Record<UID, number>>; confirm: Partial<Record<UID, boolean>>;
+  status: 'active' | 'done'; createdAt: string; doneAt?: string;
+};
+export type Wish = { id: string; owner: UID | 'shared'; title: string; kind: 'Подарок' | 'Впечатление' | 'Цель'; price: string; bookedBy: UID | null; done: boolean };
+export type Good = { id: string; title: string; price: number; limit: string };
+export type Coupon = { id: string; seller: UID; buyer: UID; title: string; status: 'pending' | 'done'; at: string };
+export type HistoryItem = { what: string; amount: number; at: string };
+
+export type State = {
+  users: Partial<Record<UID, User>>;
+  me: UID;
+  code: string;
+  startDate: string | null;
+  xp: number;
+  achDone: Record<string, string>;
+  dates: DateRec[];
+  wishes: Wish[];
+  sparks: Record<UID, number>;
+  history: Record<UID, HistoryItem[]>;
+  goods: Record<UID, Good[]>;
+  coupons: Coupon[];
+  quiz: Record<UID, Record<string, number[]>>;
+  adultOn: boolean;
+};
+
+export type Op =
+  | { t: 'setStart'; iso: string }
+  | { t: 'toggleAdult' }
+  | { t: 'startQuest'; id: string; achId: string; place?: Place }
+  | { t: 'toggleStep'; id: string; i: number }
+  | { t: 'setWhen'; id: string; when: string }
+  | { t: 'setSpent'; id: string; v: number }
+  | { t: 'rate'; id: string; v: number }
+  | { t: 'cancelDate'; id: string }
+  | { t: 'confirmDate'; id: string }
+  | { t: 'checkAuto' }
+  | { t: 'addWish'; w: Wish }
+  | { t: 'removeWish'; id: string }
+  | { t: 'bookWish'; id: string }
+  | { t: 'fulfillWish'; id: string }
+  | { t: 'addGood'; g: Good }
+  | { t: 'removeGood'; id: string }
+  | { t: 'buyGood'; seller: UID; goodId: string; couponId: string }
+  | { t: 'completeCoupon'; id: string }
+  | { t: 'answer'; qid: string; opts: number[] };
+
+export const uid = () => Math.random().toString(36).slice(2, 9);
+const now = () => new Date().toISOString();
+export const other = (u: UID): UID => (u === 'a' ? 'b' : 'a');
+export const COLORS: Record<UID, string> = { a: '#007AFF', b: '#FF2D55' };
+
+const defaultGoods = (): Good[] => [
+  { id: uid(), title: 'Массаж 15 минут', price: 50, limit: 'Раз в неделю' },
+  { id: uid(), title: 'Я выбираю фильм', price: 20, limit: '' },
+  { id: uid(), title: 'Завтрак в постель', price: 80, limit: '' },
+  { id: uid(), title: 'Вечер без телефонов', price: 40, limit: '' },
+];
+
+export const fresh = (code?: string): State => ({
+  users: {}, me: 'a',
+  code: code ?? 'VD-' + Math.floor(1000 + Math.random() * 9000),
+  startDate: null, xp: 0, achDone: {}, dates: [], wishes: [],
+  sparks: { a: 0, b: 0 }, history: { a: [], b: [] },
+  goods: { a: defaultGoods(), b: defaultGoods() },
+  coupons: [], quiz: { a: {}, b: {} }, adultOn: false,
+});
+
+export const LEVELS = ['Новички', 'Первые шаги', 'Тёплая пара', 'Сладкая парочка', 'Команда', 'Неразлучные', 'Родные души', 'Легенды'];
+export const XP_PER_LEVEL = 250;
+export const levelOf = (xp: number) => {
+  const lvl = Math.floor(xp / XP_PER_LEVEL) + 1;
+  return { lvl, name: LEVELS[Math.min(lvl - 1, LEVELS.length - 1)], inLevel: xp % XP_PER_LEVEL };
+};
+export const daysTogether = (s: State) => s.startDate ? Math.max(0, Math.floor((Date.now() - new Date(s.startDate).getTime()) / 86400000)) : 0;
+
+const weekKey = (d: Date) => {
+  const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return x.getTime();
+};
+export const streakWeeks = (s: State) => {
+  const weeks = new Set(s.dates.filter(d => d.status === 'done' && d.doneAt).map(d => weekKey(new Date(d.doneAt!))));
+  let w = weekKey(new Date()); let n = 0;
+  if (!weeks.has(w)) w -= 7 * 86400000;
+  while (weeks.has(w)) { n++; w -= 7 * 86400000; }
+  return n;
+};
+
+const members = (d: State) => (['a', 'b'] as UID[]).filter(u => d.users[u]);
+function award(d: State, who: UID[], amount: number, what: string) {
+  for (const u of who) { d.sparks[u] += amount; d.history[u].unshift({ what, amount, at: now() }); }
+  for (const u of who) d.history[u] = d.history[u].slice(0, 200);
+}
+
+export const autoDue = (d: State) => {
+  const days = daysTogether(d); const streak = streakWeeks(d);
+  return ACHIEVEMENTS.filter(a => a.auto && !d.achDone[a.id] &&
+    ((a.auto === 'days100' && days >= 100) || (a.auto === 'days182' && days >= 182) || (a.auto === 'streak10' && streak >= 10)));
+};
+
+// Mutates d. Same code runs in the browser and on the server.
+export function applyOp(d: State, me: UID, op: Op) {
+  const date = (id: string) => d.dates.find(x => x.id === id);
+  switch (op.t) {
+    case 'setStart': d.startDate = op.iso; break;
+    case 'toggleAdult': d.adultOn = !d.adultOn; break;
+    case 'startQuest': {
+      const a = ACH_BY_ID[op.achId]; if (!a || date(op.id)) break;
+      const steps: Step[] = [];
+      if (op.place) steps.push({ text: 'Договориться о дне и времени', done: false, bonus: false });
+      steps.push({ text: a.name + ': выполнить задание', done: false, bonus: false });
+      a.bonuses.forEach(b => steps.push({ text: b, done: false, bonus: true }));
+      d.dates.unshift({ id: op.id, achId: op.achId, place: op.place, when: '', steps, spent: 0, budget: a.search ? 40 : null, rating: {}, confirm: {}, status: 'active', createdAt: now() });
+      break;
+    }
+    case 'toggleStep': { const r = date(op.id); if (r && r.status === 'active' && r.steps[op.i]) r.steps[op.i].done = !r.steps[op.i].done; break; }
+    case 'setWhen': { const r = date(op.id); if (r) r.when = String(op.when).slice(0, 80); break; }
+    case 'setSpent': { const r = date(op.id); if (r) r.spent = Math.max(0, Number(op.v) || 0); break; }
+    case 'rate': { const r = date(op.id); if (r) r.rating[me] = Math.min(5, Math.max(1, op.v)); break; }
+    case 'cancelDate': d.dates = d.dates.filter(x => !(x.id === op.id && x.status === 'active')); break;
+    case 'confirmDate': {
+      const r = date(op.id); if (!r || r.status === 'done') break;
+      r.confirm[me] = !r.confirm[me];
+      const both = r.confirm.a && (r.confirm.b || !d.users.b);
+      if (both) {
+        const a = ACH_BY_ID[r.achId];
+        const bonusDone = r.steps.filter(s => s.bonus && s.done).length;
+        const budgetOk = r.budget !== null && r.spent > 0 && r.spent <= r.budget;
+        r.status = 'done'; r.doneAt = now();
+        const first = !d.achDone[r.achId];
+        if (first) d.achDone[r.achId] = r.doneAt;
+        d.xp += (first ? a.xp : Math.round(a.xp / 2)) + bonusDone * 15 + (budgetOk ? 10 : 0);
+        award(d, members(d), (first ? a.sparks : Math.round(a.sparks / 2)) + bonusDone * 10, `Квест «${a.name}»`);
+      }
+      break;
+    }
+    case 'checkAuto':
+      for (const a of autoDue(d)) { d.achDone[a.id] = now(); d.xp += a.xp; award(d, members(d), a.sparks, `Секретная ачивка «${a.name}»`); }
+      break;
+    case 'addWish': {
+      const w = op.w; if (d.wishes.some(x => x.id === w.id)) break;
+      if (w.owner !== 'shared' && w.owner !== me) break;
+      d.wishes.unshift({ id: w.id, owner: w.owner, title: String(w.title).slice(0, 120), kind: w.kind, price: String(w.price ?? '').slice(0, 30), bookedBy: null, done: false });
+      break;
+    }
+    case 'removeWish': d.wishes = d.wishes.filter(w => !(w.id === op.id && (w.owner === me || w.owner === 'shared'))); break;
+    case 'bookWish': { const w = d.wishes.find(x => x.id === op.id); if (w && w.owner === other(me)) w.bookedBy = w.bookedBy === me ? null : (w.bookedBy ?? me); break; }
+    case 'fulfillWish': {
+      const w = d.wishes.find(x => x.id === op.id); if (!w || w.done) break;
+      w.done = true;
+      if (w.owner === other(me)) award(d, [me], 50, `Исполнил(а) хотелку «${w.title}»`);
+      if (w.owner === 'shared') award(d, members(d), 30, `Общая хотелка «${w.title}»`);
+      break;
+    }
+    case 'addGood': if (!d.goods[me].some(g => g.id === op.g.id)) d.goods[me].push({ id: op.g.id, title: String(op.g.title).slice(0, 80), price: Math.max(1, Math.round(Number(op.g.price) || 1)), limit: String(op.g.limit ?? '').slice(0, 40) }); break;
+    case 'removeGood': d.goods[me] = d.goods[me].filter(g => g.id !== op.id); break;
+    case 'buyGood': {
+      if (op.seller === me || d.coupons.some(c => c.id === op.couponId)) break;
+      const g = d.goods[op.seller].find(x => x.id === op.goodId);
+      if (!g || d.sparks[me] < g.price) break;
+      d.sparks[me] -= g.price;
+      d.history[me].unshift({ what: `Купил(а): ${g.title}`, amount: -g.price, at: now() });
+      d.coupons.unshift({ id: op.couponId, seller: op.seller, buyer: me, title: g.title, status: 'pending', at: now() });
+      break;
+    }
+    case 'completeCoupon': { const c = d.coupons.find(x => x.id === op.id); if (c && c.seller === me) c.status = 'done'; break; }
+    case 'answer': {
+      const opts = (op.opts || []).filter(n => Number.isInteger(n) && n >= 0 && n < 10).slice(0, 10);
+      if (!opts.length) break;
+      const first = !d.quiz[me][op.qid];
+      d.quiz[me][op.qid] = opts;
+      if (first) award(d, [me], 5, 'Ответ в анкете');
+      break;
+    }
+  }
+}
