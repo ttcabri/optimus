@@ -16,6 +16,9 @@ put('habits', 'c-365 c-gratitude-jar c-ritual-morning c-ritual-evening t-check-i
 put('future', 't-future-house t-proposal-talk t-year-review t-letters-read d-dream-board d-savings-goal');
 put('forever', 'm-engaged m-wedding w-proposal w-vows w-honeymoon d-wedding-abroad w-vegas-chapel m-baby');
 
+// Повторы старых моментов и функции, которых пока нет: в книгу не попадают (в каталоге остаются).
+const HIDE = new Set('hm-pillow hm-jigsaw hm-cozy-sunday hm-cook-new dt-mystery-box'.split(' '));
+
 const BY_CAT: Partial<Record<CatId, string>> = {
   dates: 'start', home: 'home', food: 'food', care: 'closer', adventure: 'adventure', skills: 'skills',
   trips: 'travel', country: 'travel', season: 'seasons', holidays: 'seasons', people: 'people',
@@ -45,7 +48,7 @@ const DEFS: Omit<BookChapter, 'ids'>[] = [
 export const BOOK: BookChapter[] = (() => {
   const map = new Map<string, string[]>(DEFS.map(d => [d.id, []]));
   for (const a of ACHIEVEMENTS) {
-    if (a.cat === 'secret' || a.auto) continue;
+    if (a.cat === 'secret' || a.auto || HIDE.has(a.id)) continue;
     const ch = OVERRIDE[a.id] ?? BY_CAT[a.cat] ?? 'start';
     map.get(ch)!.push(a.id);
   }

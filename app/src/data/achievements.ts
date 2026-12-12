@@ -1,4 +1,5 @@
 import { EXTRA } from './catalog';
+import { DETAILS } from './details';
 export type CatId = 'dates' | 'home' | 'trips' | 'distance' | 'challenge' | 'people' | 'season' | 'adult' | 'secret'
   | 'food' | 'adventure' | 'skills' | 'care' | 'talks' | 'milestones' | 'holidays' | 'country' | 'dreams';
 
@@ -156,8 +157,15 @@ export function parseCatalog(text: string): Achievement[] {
 }
 
 const seen = new Set(base.map(a => a.id));
-export const ACHIEVEMENTS: Achievement[] = [...base, ...EXTRA.flatMap(parseCatalog).filter(a => !seen.has(a.id) && (seen.add(a.id), true))];
+const ALL: Achievement[] = [...base, ...EXTRA.flatMap(parseCatalog).filter(a => !seen.has(a.id) && (seen.add(a.id), true))];
 
+// Подмешиваем шаги и советы из DETAILS.
+for (const line of DETAILS.trim().split('\n')) {
+  const [id, tips, steps] = line.split('|').map(x => x.trim());
+  const a = ALL.find(x => x.id === id);
+  if (a) { if (tips) a.tips = tips; if (steps) a.steps = steps.split(';').map(x => x.trim()); }
+}
+export const ACHIEVEMENTS: Achievement[] = ALL;
 const BY_ID: Record<string, Achievement> = Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, a]));
 // Задание могли убрать из каталога, а в сохранённых данных пары оно осталось. Чтобы ничего не падало, отдаём заглушку.
 const placeholder = (id: string): Achievement => ({ id, tier: 'common', cat: 'secret', name: id === 'free' ? 'Свидание' : 'Старый момент', desc: id === 'free' ? 'Просто были вместе.' : 'Этого момента больше нет в каталоге.', icon: 'star', xp: 20, sparks: 10, bonuses: [] });
