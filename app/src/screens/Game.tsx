@@ -158,7 +158,7 @@ function qotdStreak(q: Record<string, Partial<Record<string, string>>>) {
   return n;
 }
 
-function MarksCard() {
+export function MarksCard() {
   const { s, actions } = useStore();
   const toast = useToast();
   const kinds = [['date', 'Свидание', 'heart', '#FF2D55'], ['fight', 'Поссорились', 'bolt', '#8E8E93'], ...(s.adultOn ? [['intim', 'Близость', 'flame', '#1C1C1E']] : [])] as const;
