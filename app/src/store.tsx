@@ -55,6 +55,11 @@ function makeActions(dispatch: (op: Op) => void, setLocal: (fn: (d: State) => vo
     answer: (qid: string, opts: number[]) => dispatch({ t: 'answer', qid, opts }),
     answerText: (key: string, value: string) => dispatch({ t: 'answerText', key, value }),
     qotd: (day: string, text: string) => dispatch({ t: 'qotd', day, text }),
+    addJar: (title: string, target: number) => dispatch({ t: 'addJar', id: uid(), title, target }),
+    putJar: (id: string, amount: number) => dispatch({ t: 'putJar', id, amount }),
+    removeJar: (id: string) => dispatch({ t: 'removeJar', id }),
+    peaceOffer: () => dispatch({ t: 'peaceOffer' }),
+    peaceAccept: () => dispatch({ t: 'peaceAccept' }),
   };
 }
 

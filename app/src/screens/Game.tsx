@@ -4,6 +4,7 @@ import { ACHIEVEMENTS, ACH_BY_ID, CATS, TIERS, catColor, type CatId } from '../d
 import { questionsFor } from '../data/quiz';
 import { recommend } from '../profile';
 import { dayKey, qotdFor } from '../data/qotd';
+import { petOf } from './Together';
 import { Avatar, BackLink, Icon, Medal, Screen, Spark, Tile, plural, useNav } from '../ui';
 import { useToast } from '../App';
 
@@ -93,6 +94,12 @@ export function Main() {
       )}
 
       <QotdCard />
+
+      <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go('together')}>
+        <span style={{ fontSize: 40, width: 48, textAlign: 'center' }}>{petOf(s).look}</span>
+        <div className="cell-main"><span className="h3">Питомец, копилка, мирилка</span><span className="sub">Питомец {petOf(s).mood.toLowerCase()}{s.peace && !s.peace.done && s.peace.from !== s.me ? ' · вам предлагают мир' : ''}</span></div>
+        <span style={{ fontSize: 22, color: '#C7C7CC' }}>›</span>
+      </button>
 
       <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go('ai')}>
         <Tile icon="heart" color="#AF52DE" size={48} />

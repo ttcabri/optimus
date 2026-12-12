@@ -31,6 +31,8 @@ export type State = {
   quiz: Record<UID, Record<string, number[]>>;
   quizText: Record<UID, Record<string, string>>;
   qotd: Record<string, Partial<Record<UID, string>>>;
+  jars: Jar[];
+  peace: { from: UID; at: string; done?: boolean } | null;
   adultOn: boolean;
 };
 
@@ -55,10 +57,16 @@ export type Op =
   | { t: 'completeCoupon'; id: string }
   | { t: 'answer'; qid: string; opts: number[] }
   | { t: 'answerText'; key: string; value: string }
-  | { t: 'qotd'; day: string; text: string };
+  | { t: 'qotd'; day: string; text: string }
+  | { t: 'addJar'; id: string; title: string; target: number }
+  | { t: 'putJar'; id: string; amount: number }
+  | { t: 'removeJar'; id: string }
+  | { t: 'peaceOffer' }
+  | { t: 'peaceAccept' };
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
 const now = () => new Date().toISOString();
+export type Jar = { id: string; title: string; target: number; saved: Partial<Record<UID, number>>; done: boolean; createdAt: string };
 export const other = (u: UID): UID => (u === 'a' ? 'b' : 'a');
 export const COLORS: Record<UID, string> = { a: '#007AFF', b: '#FF2D55' };
 
@@ -75,7 +83,7 @@ export const fresh = (code?: string): State => ({
   startDate: null, xp: 0, achDone: {}, dates: [], wishes: [],
   sparks: { a: 0, b: 0 }, history: { a: [], b: [] },
   goods: { a: defaultGoods(), b: defaultGoods() },
-  coupons: [], quiz: { a: {}, b: {} }, quizText: { a: {}, b: {} }, qotd: {}, adultOn: false,
+  coupons: [], quiz: { a: {}, b: {} }, quizText: { a: {}, b: {} }, qotd: {}, jars: [], peace: null, adultOn: false,
 });
 
 export const LEVELS = ['Новички', 'Первые шаги', 'Тёплая пара', 'Сладкая парочка', 'Команда', 'Неразлучные', 'Родные души', 'Легенды'];
@@ -115,6 +123,8 @@ export function normalize(d: State): State {
   d.quizText ??= { a: {}, b: {} };
   d.quizText.a ??= {}; d.quizText.b ??= {};
   d.qotd ??= {};
+  d.jars ??= [];
+  if (d.peace === undefined) d.peace = null;
   return d;
 }
 
@@ -186,6 +196,27 @@ export function applyOp(d: State, me: UID, op: Op) {
       break;
     }
     case 'completeCoupon': { const c = d.coupons.find(x => x.id === op.id); if (c && c.seller === me) c.status = 'done'; break; }
+    case 'addJar': {
+      const title = String(op.title ?? '').trim().slice(0, 60);
+      const target = Math.round(Number(op.target));
+      if (!title || !(target > 0 && target < 1e8) || d.jars.length >= 20 || d.jars.some(j => j.id === op.id)) break;
+      d.jars.unshift({ id: op.id, title, target, saved: {}, done: false, createdAt: now() });
+      break;
+    }
+    case 'putJar': {
+      const j = d.jars.find(x => x.id === op.id); const a = Math.round(Number(op.amount));
+      if (!j || j.done || !Number.isFinite(a) || a === 0 || Math.abs(a) > 1e7) break;
+      j.saved[me] = Math.max(0, (j.saved[me] ?? 0) + a);
+      if ((j.saved.a ?? 0) + (j.saved.b ?? 0) >= j.target) { j.done = true; award(d, ['a', 'b'], 100, 'Копилка мечты собрана: ' + j.title); }
+      break;
+    }
+    case 'removeJar': d.jars = d.jars.filter(j => j.id !== op.id); break;
+    case 'peaceOffer': d.peace = { from: me, at: now() }; break;
+    case 'peaceAccept': {
+      if (!d.peace || d.peace.from === me || d.peace.done) break;
+      d.peace.done = true; award(d, ['a', 'b'], 20, 'Помирились');
+      break;
+    }
     case 'qotd': {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(op.day)) break;
       const v = String(op.text ?? '').trim().slice(0, 500);
