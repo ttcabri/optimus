@@ -3,7 +3,7 @@ import { autoDue, useStore } from './store';
 import { Nav, Spark } from './ui';
 import { Welcome, Invite } from './screens/Onboarding';
 import { Quiz, QuizResults } from './screens/Quiz';
-import { Main, Achievements, Quest, Search, DateScreen } from './screens/Game';
+import { Main, Quest, Search, DateScreen, AwardsScreen } from './screens/Game';
 import { Wishlist } from './screens/Wishes';
 import { Wallet, Shop, MyShop } from './screens/Sparks';
 import { Settings } from './screens/Settings';
@@ -11,6 +11,7 @@ import { Assistant } from './screens/Assistant';
 import { Together } from './screens/Together';
 import { Album } from './screens/Album';
 import { LogDate } from './screens/LogDate';
+import { Book, ChapterScreen } from './screens/Book';
 
 const ToastC = createContext<(t: string) => void>(() => {});
 export const useToast = () => useContext(ToastC);
@@ -41,7 +42,9 @@ export default function App() {
   else {
     const [name, arg] = route.split(':');
     switch (name) {
-      case 'ach': screen = <Achievements />; break;
+      case 'ach': screen = <Book />; break;
+      case 'chapter': screen = <ChapterScreen id={arg} />; break;
+      case 'awards': screen = <AwardsScreen />; break;
       case 'quest': screen = <Quest id={arg} />; break;
       case 'search': screen = <Search id={arg} />; break;
       case 'date': screen = <DateScreen id={arg} />; break;

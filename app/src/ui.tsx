@@ -100,7 +100,7 @@ export function BackLink({ label }: { label: string }) {
 
 const TABS = [
   { r: 'main', label: 'Мы', icon: 'heart' },
-  { r: 'ach', label: 'Моменты', icon: 'medal' },
+  { r: 'ach', label: 'Книга', icon: 'list' },
   { r: 'wish', label: 'Хотелки', icon: 'gift' },
   { r: 'wallet', label: 'Искры', icon: 'spark' },
 ];

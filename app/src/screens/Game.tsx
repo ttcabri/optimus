@@ -5,7 +5,9 @@ import { questionsFor } from '../data/quiz';
 import { dayKey, qotdFor } from '../data/qotd';
 import { AWARDS } from '../data/awards';
 import { PATH, PATH_IDS, pathState } from '../data/path';
+import { BookCard } from './Book';
 import { QuestPhotos } from './Album';
+import { usePhotos } from '../photos';
 import { Avatar, BackLink, Icon, Medal, Screen, Spark, Tile, plural, useNav } from '../ui';
 import { useToast } from '../App';
 
@@ -84,15 +86,9 @@ export function Main() {
         <Icon name="plus" size={22} color="#fff" width={2.6} />Отметить свидание
       </button>
 
-      <PathCard />
+      <BookCard />
 
       <QotdCard />
-
-      <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go('album')}>
-        <Tile icon="camera" color="#FF9500" size={48} />
-        <div className="cell-main"><span className="h3">Альбом пары</span><span className="sub">Ваши свидания и фото по месяцам</span></div>
-        <span style={{ fontSize: 22, color: '#C7C7CC' }}>›</span>
-      </button>
 
       <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go('ai')}>
         <Tile icon="heart" color="#AF52DE" size={48} />
@@ -155,7 +151,7 @@ export function MarksCard() {
   );
 }
 
-function PathCard() {
+export function PathCard() {
   const { s } = useStore();
   const { go } = useNav();
   const p = pathState(s.achDone, daysTogether(s));
@@ -212,6 +208,10 @@ function QotdCard() {
       )}
     </div>
   );
+}
+
+export function AwardsScreen() {
+  return <Screen><BackLink label="Книга" /><h1 className="large">Награды</h1><AwardsGrid /></Screen>;
 }
 
 function AwardsGrid() {
@@ -304,6 +304,17 @@ export function Achievements() {
   );
 }
 
+function MomentPhotos({ achId }: { achId: string }) {
+  const { list } = usePhotos();
+  const ph = list.filter(p => p.achId === achId);
+  if (!ph.length) return <div className="card sub">Страница собрана. Добавьте фото, и оно появится в книге.</div>;
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 6 }}>
+      {ph.map(p => <div key={p.id} style={{ aspectRatio: '1', borderRadius: 10, background: `#E5E5EA url(${p.url}) center/cover` }} />)}
+    </div>
+  );
+}
+
 export function Quest({ id }: { id: string }) {
   const { s, actions } = useStore();
   const { go } = useNav();
@@ -321,7 +332,7 @@ export function Quest({ id }: { id: string }) {
 
   return (
     <Screen>
-      <BackLink label="Моменты" />
+      <BackLink label="Назад" />
       <div className="col" style={{ alignItems: 'center', gap: 10 }}>
         <div className="medal" style={{ width: 128, height: 128, background: done ? color : '#C7C7CC', boxShadow: 'inset 0 0 0 7px rgba(255,255,255,.35)' }}><Icon name={a.icon} size={56} color="#fff" /></div>
         <h1 className="large" style={{ textAlign: 'center' }}>{a.name}</h1>
@@ -356,7 +367,8 @@ export function Quest({ id }: { id: string }) {
           {done ? 'Сделать ещё раз' : 'Делаем'}
         </button>
       )}
-      {!a.auto && <button className="btn gray" onClick={() => go('log:' + id)}>Мы это уже делали</button>}
+      {done && <MomentPhotos achId={id} />}
+      {!a.auto && <button className="btn gray" onClick={() => go('log:' + id)}>{done ? 'Добавить ещё раз' : 'Мы это уже делали'}</button>}
       {done && !a.auto && <span className="sub" style={{ textAlign: 'center' }}>Повтор даёт половину XP и искр</span>}
     </Screen>
   );
