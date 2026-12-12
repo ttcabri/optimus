@@ -250,22 +250,7 @@ export function Quest({ id }: { id: string }) {
       <div className="card col" style={{ gap: 6 }}>
         <span className="cap">Задание</span>
         <p style={{ margin: 0, fontSize: 17, lineHeight: 1.4 }}>{a.desc}</p>
-        {a.tips && <p style={{ margin: '6px 0 0', fontSize: 15, color: '#3A3A3C', lineHeight: 1.4 }}><b>Совет:</b> {a.tips}</p>}
       </div>
-      {a.variants && (
-        <div className="col">
-          <span className="cap" style={{ paddingLeft: 16 }}>Как провести</span>
-          <div className="group">
-            {a.variants.map((v, k) => (
-              <div className="cell" key={k}>
-                <span className="tag" style={{ background: '#F2F2F7', color: '#3A3A3C', minWidth: 92, justifyContent: 'center' }}>{['Дёшево', 'Нормально', 'С размахом'][k]}</span>
-                <span className="cell-title" style={{ flex: 1, fontWeight: 500 }}>{v}</span>
-              </div>
-            ))}
-          </div>
-          <span className="sub" style={{ paddingLeft: 16 }}>Награда одинаковая при любом варианте.</span>
-        </div>
-      )}
       {a.bonuses.length > 0 && (
         <div className="col">
           <span className="cap" style={{ paddingLeft: 16 }}>Бонусы внутри</span>
@@ -367,6 +352,14 @@ export function DateScreen({ id }: { id: string }) {
         <h1 className="large">Свидание №{num}</h1>
         {d.place && <span className="sub">{d.place.name}</span>}
       </div>
+
+      {!done && (
+        <div className="card col" style={{ gap: 6 }}>
+          <span className="cap">Задание</span>
+          <span style={{ fontSize: 16, lineHeight: 1.4 }}>{a.desc}</span>
+          {a.tips && <><span className="cap" style={{ marginTop: 6 }}>Совет</span><span style={{ fontSize: 15, color: '#3A3A3C', lineHeight: 1.4 }}>{a.tips}</span></>}
+        </div>
+      )}
 
       <div className="col">
         <label className="lbl" htmlFor="when">Когда</label>
