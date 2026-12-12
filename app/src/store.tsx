@@ -58,6 +58,9 @@ function makeActions(dispatch: (op: Op) => void, setLocal: (fn: (d: State) => vo
     addJar: (title: string, target: number) => dispatch({ t: 'addJar', id: uid(), title, target }),
     putJar: (id: string, amount: number) => dispatch({ t: 'putJar', id, amount }),
     removeJar: (id: string) => dispatch({ t: 'removeJar', id }),
+    toggleFirst: (id: string) => dispatch({ t: 'toggleFirst', id }),
+    mark: (kind: 'date' | 'intim' | 'fight') => dispatch({ t: 'mark', id: uid(), kind }),
+    unmark: (id: string) => dispatch({ t: 'unmark', id }),
     peaceOffer: () => dispatch({ t: 'peaceOffer' }),
     peaceAccept: () => dispatch({ t: 'peaceAccept' }),
   };

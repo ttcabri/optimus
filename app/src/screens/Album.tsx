@@ -87,6 +87,7 @@ export function Album() {
                 <div className="col" style={{ padding: '10px 14px', gap: 2 }}>
                   <span className="h3">{a?.name ?? 'Просто момент'}</span>
                   <span className="sub">{fmt(p.at)}{p.place ? ` · ${p.place}` : ''} · {s.users[p.by as 'a' | 'b']?.name ?? ''}</span>
+                  {(() => { const d = p.dateId ? s.dates.find(x => x.id === p.dateId) : undefined; const who = d?.first ? (['a', 'b'] as const).filter(u => d.first![u]).map(u => s.users[u]?.name) : []; return who.length ? <span style={{ fontSize: 13, fontWeight: 600, color: '#C46A00' }}>Впервые для: {who.join(' и ')}</span> : null; })()}
                 </div>
               </button>
             );

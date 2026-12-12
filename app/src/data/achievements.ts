@@ -124,11 +124,7 @@ const rows: Row[] = [
 ];
 
 const defaultBonuses = (cat: CatId): string[] => {
-  const b: string[] = [];
-  if (cat === 'dates') b.push('Попробовать что-то впервые');
-  if (cat === 'home') b.push('Без телефонов весь вечер');
-  if (cat === 'trips') b.push('Найти место, которого нет в путеводителях');
-  return b;
+  void cat; return [];
 };
 
 const tierOfXp = (xp: number): Tier => (xp <= 40 ? 'common' : xp <= 80 ? 'rare' : xp <= 150 ? 'epic' : 'legendary');

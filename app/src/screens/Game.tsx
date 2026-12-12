@@ -5,11 +5,12 @@ import { questionsFor } from '../data/quiz';
 import { recommend } from '../profile';
 import { dayKey, qotdFor } from '../data/qotd';
 import { petOf } from './Together';
+import { AWARDS } from '../data/awards';
 import { QuestPhotos } from './Album';
 import { Avatar, BackLink, Icon, Medal, Screen, Spark, Tile, plural, useNav } from '../ui';
 import { useToast } from '../App';
 
-const visibleCats = (adult: boolean) => CATS.filter(c => adult || c.id !== 'adult');
+const visibleCats = (adult: boolean) => CATS.filter(c => (adult || c.id !== 'adult') && c.id !== 'secret');
 
 export function Main() {
   const { s, me, partner } = useStore();
@@ -94,6 +95,8 @@ export function Main() {
         </div>
       )}
 
+      <MarksCard />
+
       <QotdCard />
 
       <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go('album')}>
@@ -127,7 +130,7 @@ export function Main() {
       </div>
 
       <div className="col">
-        <div className="row-between"><span className="h2">Ачивки</span><button style={{ color: '#007AFF', fontSize: 17 }} onClick={() => go('ach')}>{Object.keys(s.achDone).length} из {ACHIEVEMENTS.filter(a => s.adultOn || a.cat !== 'adult').length}</button></div>
+        <div className="row-between"><span className="h2">Задания</span><button style={{ color: '#007AFF', fontSize: 17 }} onClick={() => go('ach')}>Все ›</button></div>
         <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: 8, padding: '16px 10px' }}>
           {row.map(a => (
             <button key={a.id} className="col" style={{ alignItems: 'center', gap: 6 }} onClick={() => go('quest:' + a.id)}>
@@ -155,6 +158,29 @@ function qotdStreak(q: Record<string, Partial<Record<string, string>>>) {
   if (!(q[dayKey(d)]?.a && q[dayKey(d)]?.b)) d.setDate(d.getDate() - 1);
   while (q[dayKey(d)]?.a && q[dayKey(d)]?.b) { n++; d.setDate(d.getDate() - 1); }
   return n;
+}
+
+function MarksCard() {
+  const { s, actions } = useStore();
+  const toast = useToast();
+  const kinds = [['date', 'Свидание', 'heart', '#FF2D55'], ['fight', 'Поссорились', 'bolt', '#8E8E93'], ...(s.adultOn ? [['intim', 'Близость', 'flame', '#1C1C1E']] : [])] as const;
+  const last = (s.log ?? []).find(l => l.by === s.me && l.kind !== 'peace' && Date.now() - new Date(l.at).getTime() < 86400000);
+  const name: Record<string, string> = { date: 'Свидание', fight: 'Ссора', intim: 'Близость' };
+  return (
+    <div className="card col" style={{ gap: 10 }}>
+      <span className="cap">Отметить</span>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${kinds.length}, minmax(0,1fr))`, gap: 8 }}>
+        {kinds.map(([k, label, icon, color]) => (
+          <button key={k} className="col" style={{ alignItems: 'center', gap: 6, padding: '10px 4px', borderRadius: 14, background: '#F2F2F7' }}
+            onClick={() => { actions.mark(k as 'date' | 'fight' | 'intim'); toast(k === 'fight' ? 'Отмечено. Мирилка ждёт в разделе «Вместе»' : 'Отмечено'); }}>
+            <Icon name={icon} size={22} color={color} /><span style={{ fontSize: 13, fontWeight: 600 }}>{label}</span>
+          </button>
+        ))}
+      </div>
+      {last && <button className="sub" style={{ textAlign: 'left', color: '#007AFF' }} onClick={() => actions.unmark(last.id)}>Отменить последнюю отметку: {name[last.kind]}</button>}
+      <span className="sub">Один тап. Нужно для серий и ачивок. Видите только вы двое.</span>
+    </div>
+  );
 }
 
 function QotdCard() {
@@ -186,18 +212,49 @@ function QotdCard() {
   );
 }
 
+function AwardsGrid() {
+  const { s } = useStore();
+  const list = AWARDS.filter(a => s.adultOn || !a.adult);
+  return (
+    <div className="col" style={{ gap: 8 }}>
+      <span className="sub">Ачивки открываются сами, когда вы выполняете условие.</span>
+      <div className="group">
+        {list.map(a => {
+          const got = !!s.awards?.[a.id]; const v = Math.min(a.goal, a.value(s));
+          return (
+            <div className="cell" key={a.id}>
+              <div className="medal" style={{ width: 44, height: 44, flexShrink: 0, background: got ? TIERS[a.tier].color : '#E5E5EA' }}><Icon name={a.icon} size={22} color={got ? '#fff' : '#AEAEB2'} /></div>
+              <div className="cell-main" style={{ gap: 4 }}>
+                <div className="row-between"><span style={{ fontSize: 16, fontWeight: 600 }}>{a.name}</span><span style={{ fontSize: 12, color: TIERS[a.tier].color, fontWeight: 600 }}>{TIERS[a.tier].name}</span></div>
+                <span style={{ fontSize: 13, color: '#6C6C70' }}>{a.desc}</span>
+                {!got && <div className="row" style={{ gap: 8 }}><div className="bar" style={{ flex: 1, height: 6 }}><div style={{ width: `${(v / a.goal) * 100}%`, background: '#007AFF' }} /></div><span style={{ fontSize: 12, color: '#8E8E93' }}>{v}/{a.goal}</span></div>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function Achievements() {
   const { s } = useStore();
   const { go } = useNav();
   const [cat, setCat] = useState<CatId | 'all'>('all');
+  const [tab, setTab] = useState<'tasks' | 'awards'>('tasks');
   const cats = visibleCats(s.adultOn).filter(c => cat === 'all' || c.id === cat);
-  const total = ACHIEVEMENTS.filter(a => s.adultOn || a.cat !== 'adult').length;
+  const total = ACHIEVEMENTS.filter(a => (s.adultOn || a.cat !== 'adult') && a.cat !== 'secret').length;
   return (
     <Screen tabs>
       <div className="row-between" style={{ alignItems: 'flex-end', marginTop: 8 }}>
-        <h1 className="large">Ачивки</h1>
-        <span style={{ fontSize: 17, fontWeight: 600, color: '#8E8E93' }}>{Object.keys(s.achDone).length} из {total}</span>
+        <h1 className="large">{tab === 'tasks' ? 'Задания' : 'Ачивки'}</h1>
+        <span style={{ fontSize: 17, fontWeight: 600, color: '#8E8E93' }}>{tab === 'tasks' ? `${Object.keys(s.achDone).filter(id => ACH_BY_ID[id]?.cat !== 'secret').length} из ${total}` : `${Object.keys(s.awards ?? {}).length} из ${AWARDS.filter(a => s.adultOn || !a.adult).length}`}</span>
       </div>
+      <div className="row" style={{ background: '#E5E5EA', borderRadius: 10, padding: 2 }}>
+        {(['tasks', 'awards'] as const).map(t => <button key={t} onClick={() => setTab(t)} style={{ flex: 1, height: 32, borderRadius: 8, fontWeight: 600, fontSize: 15, background: tab === t ? '#fff' : 'transparent' }}>{t === 'tasks' ? 'Задания' : 'Ачивки'}</button>)}
+      </div>
+      {tab === 'awards' && <AwardsGrid />}
+      {tab === 'tasks' && <>
       <div style={{ display: 'flex', gap: 8, overflowX: 'auto', margin: '0 -20px', padding: '0 20px 2px' }}>
         <button className={'chip' + (cat === 'all' ? ' on' : '')} onClick={() => setCat('all')}>Все</button>
         {visibleCats(s.adultOn).map(c => <button key={c.id} className={'chip' + (cat === c.id ? ' on' : '')} style={{ whiteSpace: 'nowrap' }} onClick={() => setCat(c.id)}>{c.name}</button>)}
@@ -220,6 +277,7 @@ export function Achievements() {
           </div>
         );
       })}
+      </>}
     </Screen>
   );
 }
@@ -241,7 +299,7 @@ export function Quest({ id }: { id: string }) {
 
   return (
     <Screen>
-      <BackLink label="Ачивки" />
+      <BackLink label="Задания" />
       <div className="col" style={{ alignItems: 'center', gap: 10 }}>
         <div className="medal" style={{ width: 128, height: 128, background: done ? color : '#C7C7CC', boxShadow: 'inset 0 0 0 7px rgba(255,255,255,.35)' }}><Icon name={a.icon} size={56} color="#fff" /></div>
         <h1 className="large" style={{ textAlign: 'center' }}>{a.name}</h1>
@@ -273,7 +331,7 @@ export function Quest({ id }: { id: string }) {
         <button className="btn primary" onClick={() => go('date:' + active.id)}>Продолжить квест</button>
       ) : (
         <button className="btn primary" onClick={start}>
-          {done ? 'Сделать ещё раз' : 'Начать квест'}
+          {done ? 'Сделать ещё раз' : 'Начать задание'}
         </button>
       )}
       {done && !a.auto && <span className="sub" style={{ textAlign: 'center' }}>Повтор даёт половину XP и искр</span>}
@@ -354,13 +412,13 @@ export function DateScreen({ id }: { id: string }) {
     <Screen>
       <BackLink label="Назад" />
       <div className="col" style={{ gap: 4 }}>
-        <span className="cap" style={{ color: done ? '#34C759' : '#FF9500' }}>{done ? `Квест «${a.name}» выполнен` : `Квест «${a.name}» в процессе`}</span>
+        <span className="cap" style={{ color: done ? '#34C759' : '#FF9500' }}>{done ? `Задание «${a.name}» выполнено` : `Задание «${a.name}» в процессе`}</span>
         <h1 className="large">Свидание №{num}</h1>
       </div>
 
       <div className="card col" style={{ gap: 4 }}>
         <span className="cap">Как пройти</span>
-        {d.steps.map((st, i) => !st.bonus && (
+        {d.steps.map((st, i) => (
           <button key={i} className="row" style={{ gap: 12, padding: '8px 0', textAlign: 'left' }} disabled={done} onClick={() => actions.toggleStep(id, i)} aria-pressed={st.done}>
             <span className="check" style={{ background: st.done ? '#34C759' : '#fff', border: st.done ? 'none' : '2px solid #C7C7CC' }}><Icon name="check" size={14} color="#fff" width={3.5} /></span>
             <span style={{ flex: 1, fontSize: 16, color: st.done ? '#8E8E93' : '#000', textDecoration: st.done ? 'line-through' : 'none' }}>{st.text}</span>
@@ -375,13 +433,20 @@ export function DateScreen({ id }: { id: string }) {
         </div>
       )}
 
-      {d.steps.map((st, i) => st.bonus && (
-        <button key={i} className="card row" style={{ gap: 12, background: '#FFF1DC', textAlign: 'left' }} disabled={done} onClick={() => actions.toggleStep(id, i)} aria-pressed={st.done}>
-          <span className="check" style={{ background: st.done ? '#FF9500' : '#fff', border: st.done ? 'none' : '2px solid #E0B070' }}><Icon name="check" size={14} color="#fff" width={3.5} /></span>
-          <div className="cell-main"><span style={{ fontSize: 13, fontWeight: 600, color: '#8A4B00' }}>Мини-вызов</span><span style={{ fontSize: 16, color: '#5A3300' }}>{st.text}</span></div>
-          <span style={{ fontWeight: 700, color: '#8A4B00' }}>+15</span>
-        </button>
-      ))}
+      <div className="card col" style={{ gap: 4 }}>
+        <span className="cap">Впервые</span>
+        {[me, partner].filter(Boolean).map(u => {
+          const on = !!d.first?.[u!.id]; const mine = u!.id === s.me;
+          return (
+            <button key={u!.id} className="row" style={{ gap: 12, padding: '8px 0', textAlign: 'left' }} disabled={!mine || done} onClick={() => actions.toggleFirst(id)} aria-pressed={on}>
+              <span className="check" style={{ background: on ? '#FF9500' : '#fff', border: on ? 'none' : '2px solid #C7C7CC' }}><Icon name="check" size={14} color="#fff" width={3.5} /></span>
+              <span style={{ flex: 1, fontSize: 16 }}>{mine ? 'Для меня это впервые' : `${u!.name}: ${on ? 'впервые' : 'не отметил(а)'}`}</span>
+              {mine && <span style={{ fontWeight: 700, color: '#8A4B00', display: 'flex', alignItems: 'center', gap: 2 }}>+10<Spark size={13} color="#C46A00" /></span>}
+            </button>
+          );
+        })}
+      </div>
+
 
       <QuestPhotos dateId={d.id} achId={d.achId} />
 

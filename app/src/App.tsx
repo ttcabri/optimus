@@ -20,7 +20,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const route = stack[stack.length - 1];
 
-  useEffect(() => { if (registered && s.users.a && autoDue(s).length) actions.checkAuto(); }, [s.startDate, s.dates.length, registered]); // eslint-disable-line
+  useEffect(() => { if (registered && s.users.a && autoDue(s).length) actions.checkAuto(); }, [s, registered]); // eslint-disable-line
   useEffect(() => { window.scrollTo(0, 0); }, [route]);
 
   const nav = {

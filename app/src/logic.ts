@@ -1,4 +1,5 @@
-import { ACH_BY_ID, ACHIEVEMENTS } from './data/achievements';
+import { ACH_BY_ID } from './data/achievements';
+import { AWARD_BY_ID, awardsDue } from './data/awards';
 
 export type UID = 'a' | 'b';
 export type User = { id: UID; name: string; color: string };
@@ -9,7 +10,10 @@ export type DateRec = {
   steps: Step[]; spent: number; budget: number | null;
   rating: Partial<Record<UID, number>>; confirm: Partial<Record<UID, boolean>>;
   status: 'active' | 'done'; createdAt: string; doneAt?: string;
+  first?: Partial<Record<UID, boolean>>;  // «для меня впервые», у каждого своё
 };
+export type LogKind = 'date' | 'intim' | 'fight' | 'peace';
+export type LogEntry = { id: string; kind: LogKind; at: string; by: UID };
 export type Wish = { id: string; owner: UID | 'shared'; title: string; kind: 'Подарок' | 'Впечатление' | 'Цель'; price: string; bookedBy: UID | null; done: boolean };
 export type Good = { id: string; title: string; price: number; limit: string };
 export type Coupon = { id: string; seller: UID; buyer: UID; title: string; status: 'pending' | 'done'; at: string };
@@ -32,6 +36,8 @@ export type State = {
   quizText: Record<UID, Record<string, string>>;
   qotd: Record<string, Partial<Record<UID, string>>>;
   jars: Jar[];
+  log: LogEntry[];
+  awards: Record<string, string>;
   peace: { from: UID; at: string; done?: boolean } | null;
   adultOn: boolean;
 };
@@ -61,6 +67,9 @@ export type Op =
   | { t: 'addJar'; id: string; title: string; target: number }
   | { t: 'putJar'; id: string; amount: number }
   | { t: 'removeJar'; id: string }
+  | { t: 'toggleFirst'; id: string }
+  | { t: 'mark'; id: string; kind: LogKind }
+  | { t: 'unmark'; id: string }
   | { t: 'peaceOffer' }
   | { t: 'peaceAccept' };
 
@@ -83,7 +92,7 @@ export const fresh = (code?: string): State => ({
   startDate: null, xp: 0, achDone: {}, dates: [], wishes: [],
   sparks: { a: 0, b: 0 }, history: { a: [], b: [] },
   goods: { a: defaultGoods(), b: defaultGoods() },
-  coupons: [], quiz: { a: {}, b: {} }, quizText: { a: {}, b: {} }, qotd: {}, jars: [], peace: null, adultOn: false,
+  coupons: [], quiz: { a: {}, b: {} }, quizText: { a: {}, b: {} }, qotd: {}, jars: [], log: [], awards: {}, peace: null, adultOn: false,
 });
 
 export const LEVELS = ['Новички', 'Первые шаги', 'Тёплая пара', 'Сладкая парочка', 'Команда', 'Неразлучные', 'Родные души', 'Легенды'];
@@ -112,11 +121,7 @@ function award(d: State, who: UID[], amount: number, what: string) {
   for (const u of who) d.history[u] = d.history[u].slice(0, 200);
 }
 
-export const autoDue = (d: State) => {
-  const days = daysTogether(d); const streak = streakWeeks(d);
-  return ACHIEVEMENTS.filter(a => a.auto && !d.achDone[a.id] &&
-    ((a.auto === 'days100' && days >= 100) || (a.auto === 'days182' && days >= 182) || (a.auto === 'streak10' && streak >= 10)));
-};
+export const autoDue = (d: State) => awardsDue(d);
 
 // Приводит старое состояние к текущей схеме (сервер хранит JSON, поля добавляются со временем).
 export function normalize(d: State): State {
@@ -124,9 +129,13 @@ export function normalize(d: State): State {
   d.quizText.a ??= {}; d.quizText.b ??= {};
   d.qotd ??= {};
   d.jars ??= [];
+  d.log ??= [];
+  d.awards ??= {};
   if (d.peace === undefined) d.peace = null;
   return d;
 }
+
+const TIER_XP: Record<string, [number, number]> = { common: [20, 10], rare: [50, 25], epic: [120, 60], legendary: [400, 200], mythic: [1000, 500] };
 
 const TEXT_KEYS = ['birthYear', 'birthPlace', 'country', 'city', 'languages', 'job'];
 
@@ -142,10 +151,8 @@ export function applyOp(d: State, me: UID, op: Op) {
       const steps: Step[] = [];
       if (a.steps?.length) {
         a.steps.forEach(t => steps.push({ text: t, done: false, bonus: false }));
-        if (a.challenge) steps.push({ text: a.challenge, done: false, bonus: true });
       } else {
         steps.push({ text: a.desc, done: false, bonus: false });
-        a.bonuses.forEach(b => steps.push({ text: b, done: false, bonus: true }));
       }
       d.dates.unshift({ id: op.id, achId: op.achId, place: op.place, when: '', steps, spent: 0, budget: null, rating: {}, confirm: {}, status: 'active', createdAt: now() });
       break;
@@ -166,13 +173,31 @@ export function applyOp(d: State, me: UID, op: Op) {
         const first = !d.achDone[r.achId];
         if (first) d.achDone[r.achId] = r.doneAt;
         d.xp += (first ? a.xp : Math.round(a.xp / 2)) + bonusDone * 15; // бюджет на награду не влияет
-        award(d, members(d), (first ? a.sparks : Math.round(a.sparks / 2)) + bonusDone * 10, `Квест «${a.name}»`);
+        award(d, members(d), (first ? a.sparks : Math.round(a.sparks / 2)) + bonusDone * 10, `Задание «${a.name}»`);
+        for (const u of members(d)) if (r.first?.[u]) award(d, [u], 10, `Впервые: «${a.name}»`);
       }
       break;
     }
     case 'checkAuto':
-      for (const a of autoDue(d)) { d.achDone[a.id] = now(); d.xp += a.xp; award(d, members(d), a.sparks, `Секретная ачивка «${a.name}»`); }
+      for (const a of awardsDue(d)) { const t = AWARD_BY_ID[a.id]; d.awards[a.id] = now(); d.xp += TIER_XP[t.tier][0]; award(d, members(d), TIER_XP[t.tier][1], `Ачивка «${t.name}»`); }
       break;
+    case 'toggleFirst': {
+      const r = date(op.id); if (!r || r.status === 'done') break;
+      r.first ??= {}; r.first[me] = !r.first[me];
+      break;
+    }
+    case 'mark': {
+      if (!['date', 'intim', 'fight'].includes(op.kind) || d.log.some(l => l.id === op.id)) break;
+      if (op.kind === 'intim' && !d.adultOn) break;
+      d.log.unshift({ id: op.id, kind: op.kind, at: now(), by: me });
+      d.log = d.log.slice(0, 5000);
+      break;
+    }
+    case 'unmark': {
+      const l = d.log.find(x => x.id === op.id);
+      if (l && l.by === me && Date.now() - new Date(l.at).getTime() < 86400000) d.log = d.log.filter(x => x.id !== op.id);
+      break;
+    }
     case 'addWish': {
       const w = op.w; if (d.wishes.some(x => x.id === w.id)) break;
       if (w.owner !== 'shared' && w.owner !== me) break;
@@ -219,6 +244,7 @@ export function applyOp(d: State, me: UID, op: Op) {
     case 'peaceAccept': {
       if (!d.peace || d.peace.from === me || d.peace.done) break;
       d.peace.done = true; award(d, ['a', 'b'], 20, 'Помирились');
+      d.log.unshift({ id: 'peace-' + Date.now(), kind: 'peace', at: now(), by: me });
       break;
     }
     case 'qotd': {
