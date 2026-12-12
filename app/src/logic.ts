@@ -1,4 +1,4 @@
-import { ACH_BY_ID } from './data/achievements';
+import { ACH_BY_ID, achExists } from './data/achievements';
 import { AWARD_BY_ID, awardsDue } from './data/awards';
 
 export type UID = 'a' | 'b';
@@ -147,7 +147,7 @@ export function applyOp(d: State, me: UID, op: Op) {
     case 'setStart': d.startDate = op.iso; break;
     case 'toggleAdult': d.adultOn = !d.adultOn; break;
     case 'startQuest': {
-      const a = ACH_BY_ID[op.achId]; if (!a || date(op.id)) break;
+      const a = ACH_BY_ID[op.achId]; if (!achExists(op.achId) || date(op.id)) break;
       const steps: Step[] = [];
       if (a.steps?.length) {
         a.steps.forEach(t => steps.push({ text: t, done: false, bonus: false }));
