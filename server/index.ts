@@ -272,6 +272,10 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': rows[0].mime, 'cache-control': 'private, max-age=31536000, immutable' });
       return res.end(rows[0].data);
     }
+    if (url.pathname === '/api/clientlog' && req.method === 'POST') {
+      const b = await readBody(req); console.error('CLIENT', String(b.msg ?? '').slice(0, 2000), '|', String(b.ua ?? '').slice(0, 200));
+      return send(res, 200, { ok: true });
+    }
     if (url.pathname === '/health') return send(res, 200, { ok: true, bot: botName });
     const route = routes[`${req.method} ${url.pathname}`];
     if (route) {
