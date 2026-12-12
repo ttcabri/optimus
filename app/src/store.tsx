@@ -26,7 +26,7 @@ export async function api(path: string, body?: unknown) {
 
 type Remote = { slot: UID | null; state: State | null; bot?: string };
 
-function makeActions(dispatch: (op: Op) => void, setLocal: (fn: (d: State) => void) => void) {
+function makeActions(dispatch: (op: Op) => Promise<unknown>, setLocal: (fn: (d: State) => void) => void) {
   return {
     // local demo only
     register: (name: string) => setLocal(d => { d.users.a = { id: 'a', name, color: COLORS.a }; d.me = 'a'; }),
@@ -58,6 +58,7 @@ function makeActions(dispatch: (op: Op) => void, setLocal: (fn: (d: State) => vo
     addJar: (title: string, target: number) => dispatch({ t: 'addJar', id: uid(), title, target }),
     putJar: (id: string, amount: number) => dispatch({ t: 'putJar', id, amount }),
     removeJar: (id: string) => dispatch({ t: 'removeJar', id }),
+    logDate: (day: string, text: string, achIds: string[]): { id: string; done: Promise<unknown> } => { const id = uid(); const done = dispatch({ t: 'logDate', id, day, text, achIds }); return { id, done }; },
     toggleFirst: (id: string) => dispatch({ t: 'toggleFirst', id }),
     mark: (kind: 'date' | 'intim' | 'fight') => dispatch({ t: 'mark', id: uid(), kind }),
     unmark: (id: string) => dispatch({ t: 'unmark', id }),
@@ -112,13 +113,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setLocal = (fn: (d: State) => void) => setS(prev => { const d = structuredClone(prev); fn(d); return d; });
 
-  const dispatch = (op: Op) => {
+  const dispatch = (op: Op): Promise<unknown> => {
     setS(prev => { const d = structuredClone(prev); applyOp(d, d.me, op); return d; });
-    if (!SERVER) return;
+    if (!SERVER) return Promise.resolve();
     pending.current++;
     chain.current = chain.current.then(() => api('/api/op', { op }))
       .then(r => { pending.current--; take(r); })
       .catch(e => { pending.current--; setError(e.message); });
+    return chain.current;
   };
 
   const [actions] = useState(() => makeActions(dispatch, setLocal));

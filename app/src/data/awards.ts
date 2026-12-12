@@ -6,7 +6,7 @@ export type Award = { id: string; name: string; desc: string; icon: string; tier
 
 const DAY = 86400000;
 const doneDates = (s: State) => s.dates.filter(d => d.status === 'done');
-const doneIn = (s: State, pred: (id: string) => boolean) => new Set(doneDates(s).map(d => d.achId).filter(pred)).size;
+const doneIn = (s: State, pred: (id: string) => boolean) => new Set(doneDates(s).flatMap(d => d.achIds?.length ? d.achIds : [d.achId]).filter(pred)).size;
 const logOf = (s: State, kind: string) => (s.log ?? []).filter(l => l.kind === kind);
 const weekKey = (iso: string) => Math.floor((new Date(iso).getTime() + 3 * DAY) / (7 * DAY));
 // Сколько недель подряд (до текущей или прошлой) было хоть одно событие.

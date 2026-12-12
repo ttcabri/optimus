@@ -18,7 +18,7 @@ export function Settings() {
 
       {partner && !server && (
         <div className="col">
-          <div className="demo">Демо-режим: пока нет сервера, вы играете с одного телефона. Переключайся, чтобы отвечать и подтверждать квесты за второго.</div>
+          <div className="demo">Демо-режим: пока нет сервера, вы играете с одного телефона. Переключайся, чтобы отвечать и подтверждать моменты за второго.</div>
           <button className="btn primary" onClick={() => { actions.switchUser(); toast(`Сейчас играет: ${partner.name}`); }}>
             <Icon name="swap" size={20} color="#fff" width={2.4} />Переключиться на: {partner.name}
           </button>

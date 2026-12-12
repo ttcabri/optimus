@@ -24,6 +24,7 @@ async function initDb() {
   await db.query(`CREATE TABLE IF NOT EXISTS ai_msgs (id bigserial PRIMARY KEY, tg_id bigint NOT NULL, role text NOT NULL, text text NOT NULL, created_at timestamptz DEFAULT now())`);
   await db.query(`CREATE TABLE IF NOT EXISTS photos (id text PRIMARY KEY, couple_id text NOT NULL, slot text NOT NULL, date_id text, ach_id text, place text, taken_at timestamptz DEFAULT now(), mime text NOT NULL, data bytea NOT NULL)`);
   await db.query(`CREATE INDEX IF NOT EXISTS photos_couple ON photos (couple_id, taken_at DESC)`);
+  await db.query(`CREATE TABLE IF NOT EXISTS kv (k text PRIMARY KEY, v text)`);
   await db.query(`CREATE TABLE IF NOT EXISTS ai_hints (id bigserial PRIMARY KEY, couple_id text NOT NULL, slot text NOT NULL, text text NOT NULL, seen boolean DEFAULT false, created_at timestamptz DEFAULT now())`);
 }
 
@@ -167,6 +168,24 @@ async function onUpdate(u: any) {
   await tgApi('sendMessage', { chat_id: m.chat.id, text, reply_markup: { inline_keyboard: [[{ text: code ? 'Присоединиться' : 'Открыть игру', web_app: { url } }]] } });
 }
 
+// ---- Еженедельное напоминание: воскресенье, 19:00 по Амстердаму (17–18 UTC) ----
+async function weeklyReminder() {
+  if (!TOKEN || !PUBLIC) return;
+  const now = new Date();
+  const local = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Amsterdam' }));
+  if (local.getDay() !== 0 || local.getHours() !== 19) return;
+  const key = 'remind:' + local.toISOString().slice(0, 10);
+  const ins = await db.query('INSERT INTO kv (k, v) VALUES ($1, $2) ON CONFLICT (k) DO NOTHING', [key, now.toISOString()]);
+  if (!ins.rowCount) return;
+  const { rows } = await db.query('SELECT tg_id FROM users WHERE couple_id IS NOT NULL');
+  for (const r of rows) {
+    await tgApi('sendMessage', { chat_id: r.tg_id, text: 'Как прошла неделя? 💞\nБыло свидание или что-то новое вместе? Отметь, пока помнишь. Можно просто рассказать, приложение само найдёт моменты.',
+      reply_markup: { inline_keyboard: [[{ text: 'Отметить свидание', web_app: { url: PUBLIC + '/?go=log' } }]] } }).catch(() => {});
+    await new Promise(r2 => setTimeout(r2, 60));
+  }
+  console.log('weekly reminder sent', rows.length);
+}
+
 // ---- API ----
 type Ctx = { tgId: number };
 const codeGen = () => 'VD-' + Math.floor(1000 + Math.random() * 9000);
@@ -300,4 +319,5 @@ http.createServer(async (req, res) => {
   console.log('listening', PORT);
   try { await initDb(); console.log('db ok'); } catch (e) { console.error('db', e); }
   try { await setupBot(); } catch (e) { console.error('bot', e); }
+  setInterval(() => weeklyReminder().catch(e => console.error('remind', e)), 10 * 60 * 1000);
 });

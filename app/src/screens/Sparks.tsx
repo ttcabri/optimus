@@ -53,7 +53,7 @@ export function Wallet() {
       <div className="col">
         <span className="cap" style={{ paddingLeft: 16 }}>История</span>
         <div className="group">
-          {history.length === 0 && <div className="cell"><span className="sub">Пока пусто. Искры дают за квесты, бонусы, анкету и исполненные хотелки.</span></div>}
+          {history.length === 0 && <div className="cell"><span className="sub">Пока пусто. Искры дают за свидания, моменты, анкету и исполненные хотелки.</span></div>}
           {history.slice(0, 30).map((h, i) => (
             <div className="cell" key={i}>
               <div className="cell-main"><span className="cell-title">{h.what}</span><span className="cell-sub" style={{ fontSize: 13 }}>{new Date(h.at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}</span></div>
@@ -98,7 +98,7 @@ export function Shop() {
           );
         })}
       </div>
-      {bal === 0 && <span className="sub" style={{ textAlign: 'center' }}>Выполняй квесты, чтобы накопить искры</span>}
+      {bal === 0 && <span className="sub" style={{ textAlign: 'center' }}>Отмечайте свидания, чтобы накопить искры</span>}
     </Screen>
   );
 }

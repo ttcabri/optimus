@@ -10,13 +10,14 @@ import { Settings } from './screens/Settings';
 import { Assistant } from './screens/Assistant';
 import { Together } from './screens/Together';
 import { Album } from './screens/Album';
+import { LogDate } from './screens/LogDate';
 
 const ToastC = createContext<(t: string) => void>(() => {});
 export const useToast = () => useContext(ToastC);
 
 export default function App() {
   const { s, actions, ready, registered, server, error } = useStore();
-  const [stack, setStack] = useState<string[]>(['main']);
+  const [stack, setStack] = useState<string[]>(() => (new URLSearchParams(location.search).get('go') === 'log' ? ['main', 'log'] : ['main']));
   const [toast, setToast] = useState<string | null>(null);
   const route = stack[stack.length - 1];
 
@@ -54,6 +55,7 @@ export default function App() {
       case 'ai': screen = <Assistant />; break;
       case 'together': screen = <Together />; break;
       case 'album': screen = <Album />; break;
+      case 'log': screen = <LogDate key={route} preset={arg} />; break;
       default: screen = <Main />;
     }
   }

@@ -160,7 +160,7 @@ export const ACHIEVEMENTS: Achievement[] = [...base, ...EXTRA.flatMap(parseCatal
 
 const BY_ID: Record<string, Achievement> = Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, a]));
 // Задание могли убрать из каталога, а в сохранённых данных пары оно осталось. Чтобы ничего не падало, отдаём заглушку.
-const placeholder = (id: string): Achievement => ({ id, tier: 'common', cat: 'secret', name: 'Старое задание', desc: 'Этого задания больше нет в каталоге.', icon: 'star', xp: 20, sparks: 10, bonuses: [] });
+const placeholder = (id: string): Achievement => ({ id, tier: 'common', cat: 'secret', name: id === 'free' ? 'Свидание' : 'Старый момент', desc: id === 'free' ? 'Просто были вместе.' : 'Этого момента больше нет в каталоге.', icon: 'star', xp: 20, sparks: 10, bonuses: [] });
 export const ACH_BY_ID: Record<string, Achievement> = new Proxy(BY_ID, { get: (t, k: string) => t[k] ?? (typeof k === 'string' ? placeholder(k) : undefined) });
 export const achExists = (id: string) => id in BY_ID;
 export const catColor = (c: CatId) => CATS.find(x => x.id === c)!.color;

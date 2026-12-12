@@ -16,7 +16,7 @@ export function QuestPhotos({ dateId, achId }: { dateId: string; achId: string }
   const [open, setOpen] = useState<Photo | null>(null);
   return (
     <div className="card col" style={{ gap: 8 }}>
-      <span className="cap">Фото с задания</span>
+      <span className="cap">Фото</span>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 6 }}>
         {mine.map(p => <button key={p.id} onClick={() => setOpen(p)} style={{ aspectRatio: '1', borderRadius: 10, background: `#E5E5EA url(${p.url}) center/cover` }} aria-label="Открыть фото" />)}
         <button onClick={() => input.current?.click()} disabled={busy} style={{ aspectRatio: '1', borderRadius: 10, border: '2px dashed #C7C7CC', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, color: '#8E8E93', fontSize: 12 }}>
@@ -24,7 +24,7 @@ export function QuestPhotos({ dateId, achId }: { dateId: string; achId: string }
         </button>
       </div>
       <input ref={input} type="file" accept="image/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) add(f, { dateId, achId, place, by: me.id }); e.target.value = ''; }} />
-      <span className="sub">Сними камерой или выбери из галереи. Дата и задание сохранятся сами.</span>
+      <span className="sub">Сними камерой или выбери из галереи. Дата и момент сохранятся сами.</span>
       {err && <span className="sub" style={{ color: '#FF3B30' }}>{err}</span>}
       {open && <Viewer p={open} onClose={() => setOpen(null)} />}
     </div>
@@ -72,8 +72,8 @@ export function Album() {
         <div className="card col" style={{ gap: 8, alignItems: 'center', textAlign: 'center' }}>
           <Icon name="camera" size={40} color="#C7C7CC" />
           <span className="h3">Здесь будут ваши моменты</span>
-          <span className="sub">Добавляйте фото в квестах. Они соберутся здесь по месяцам, а в конце года из них получится ваш итог года.</span>
-          <button className="btn primary" onClick={() => go('ach')}>Выбрать квест</button>
+          <span className="sub">Отмечайте свидания и добавляйте фото. Они соберутся здесь по месяцам, а в конце года из них получится ваш итог года.</span>
+          <button className="btn primary" onClick={() => go('log')}>Отметить свидание</button>
         </div>
       )}
       {groups.map(([month, ps]) => (
@@ -94,7 +94,7 @@ export function Album() {
           })}
         </div>
       ))}
-      {list.length > 0 && <button className="btn gray" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Загрузка…' : 'Добавить момент без квеста'}</button>}
+      {list.length > 0 && <button className="btn gray" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Загрузка…' : 'Добавить фото без свидания'}</button>}
       <input ref={input} type="file" accept="image/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) add(f, { place: s.quizText?.[s.me]?.city, by: me.id }); e.target.value = ''; }} />
       {open && <Viewer p={open} onClose={() => setOpen(null)} />}
     </Screen>

@@ -4,7 +4,6 @@ import { ACHIEVEMENTS, ACH_BY_ID, CATS, TIERS, catColor, type CatId } from '../d
 import { questionsFor } from '../data/quiz';
 import { recommend } from '../profile';
 import { dayKey, qotdFor } from '../data/qotd';
-import { petOf } from './Together';
 import { AWARDS } from '../data/awards';
 import { QuestPhotos } from './Album';
 import { Avatar, BackLink, Icon, Medal, Screen, Spark, Tile, plural, useNav } from '../ui';
@@ -23,9 +22,7 @@ export function Main() {
   const QS = questionsFor(s.adultOn);
   const answered = QS.filter(q => q.key ? s.quizText?.[s.me]?.[q.key] : s.quiz[s.me]?.[q.id]?.length).length;
   const total = QS.length;
-  const suggestion = recommend(s, ACHIEVEMENTS, 1)[0] ?? null;
-  const doneList = ACHIEVEMENTS.filter(a => s.achDone[a.id]).sort((x, y) => s.achDone[y.id].localeCompare(s.achDone[x.id]));
-  const row = [...doneList.slice(0, 4), ...ACHIEVEMENTS.filter(a => !s.achDone[a.id] && a.cat !== 'adult').slice(0, Math.max(0, 4 - doneList.length))];
+  const ideas = recommend(s, ACHIEVEMENTS, 3);
   const circ = 2 * Math.PI * 40;
   const today = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -84,13 +81,21 @@ export function Main() {
         </div>
       )}
 
-      {suggestion && (
+      <button className="btn primary" style={{ height: 60, fontSize: 18, borderRadius: 18 }} onClick={() => go('log')}>
+        <Icon name="plus" size={22} color="#fff" width={2.6} />Отметить свидание
+      </button>
+
+      {ideas.length > 0 && (
         <div className="col">
-          <span className="h2">Квест на выходные</span>
-          <div className="card row" style={{ gap: 14 }}>
-            <Tile icon={suggestion.icon} color={catColor(suggestion.cat)} size={56} />
-            <div className="cell-main"><span className="h3">{suggestion.name}</span><span className="sub">{TIERS[suggestion.tier].name} · +{suggestion.xp} XP</span></div>
-            <button className="pill" onClick={() => go('quest:' + suggestion.id)}>Берём</button>
+          <span className="h2">Идеи на эту неделю</span>
+          <div className="group">
+            {ideas.map(a => (
+              <button key={a.id} className="cell" onClick={() => go('quest:' + a.id)}>
+                <Tile icon={a.icon} color={catColor(a.cat)} />
+                <div className="cell-main"><span className="cell-title" style={{ fontWeight: 600 }}>{a.name}</span><span className="cell-sub">{a.desc}</span></div>
+                <svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="#C7C7CC" strokeWidth="2" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg>
+              </button>
+            ))}
           </div>
         </div>
       )}
@@ -99,13 +104,7 @@ export function Main() {
 
       <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go('album')}>
         <Tile icon="camera" color="#FF9500" size={48} />
-        <div className="cell-main"><span className="h3">Альбом пары</span><span className="sub">Ваши фото с квестов по месяцам</span></div>
-        <span style={{ fontSize: 22, color: '#C7C7CC' }}>›</span>
-      </button>
-
-      <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go('together')}>
-        <span style={{ fontSize: 40, width: 48, textAlign: 'center' }}>{petOf(s).look}</span>
-        <div className="cell-main"><span className="h3">Питомец, копилка, мирилка</span><span className="sub">Питомец {petOf(s).mood.toLowerCase()}{s.peace && !s.peace.done && s.peace.from !== s.me ? ' · вам предлагают мир' : ''}</span></div>
+        <div className="cell-main"><span className="h3">Альбом пары</span><span className="sub">Ваши свидания и фото по месяцам</span></div>
         <span style={{ fontSize: 22, color: '#C7C7CC' }}>›</span>
       </button>
 
@@ -127,17 +126,6 @@ export function Main() {
         </button>
       </div>
 
-      <div className="col">
-        <div className="row-between"><span className="h2">Задания</span><button style={{ color: '#007AFF', fontSize: 17 }} onClick={() => go('ach')}>Все ›</button></div>
-        <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: 8, padding: '16px 10px' }}>
-          {row.map(a => (
-            <button key={a.id} className="col" style={{ alignItems: 'center', gap: 6 }} onClick={() => go('quest:' + a.id)}>
-              <Medal a={a} done={!!s.achDone[a.id]} size={60} />
-              <span style={{ fontSize: 12, fontWeight: 500, textAlign: 'center', color: s.achDone[a.id] ? '#000' : '#6C6C70' }}>{a.name}</span>
-            </button>
-          ))}
-        </div>
-      </div>
     </Screen>
   );
 }
@@ -238,44 +226,54 @@ function AwardsGrid() {
 export function Achievements() {
   const { s } = useStore();
   const { go } = useNav();
-  const [cat, setCat] = useState<CatId | 'all'>('all');
+  const [open, setOpen] = useState<CatId | null>(null);
   const [tab, setTab] = useState<'tasks' | 'awards'>('tasks');
-  const cats = visibleCats(s.adultOn).filter(c => cat === 'all' || c.id === cat);
+  const cats = visibleCats(s.adultOn).slice().sort((x, y) => (x.id === 'dreams' ? -1 : y.id === 'dreams' ? 1 : 0));
   const total = ACHIEVEMENTS.filter(a => (s.adultOn || a.cat !== 'adult') && a.cat !== 'secret').length;
+  const got = Object.keys(s.achDone).filter(id => ACH_BY_ID[id]?.cat !== 'secret').length;
   return (
     <Screen tabs>
       <div className="row-between" style={{ alignItems: 'flex-end', marginTop: 8 }}>
-        <h1 className="large">{tab === 'tasks' ? 'Задания' : 'Ачивки'}</h1>
-        <span style={{ fontSize: 17, fontWeight: 600, color: '#8E8E93' }}>{tab === 'tasks' ? `${Object.keys(s.achDone).filter(id => ACH_BY_ID[id]?.cat !== 'secret').length} из ${total}` : `${Object.keys(s.awards ?? {}).length} из ${AWARDS.filter(a => s.adultOn || !a.adult).length}`}</span>
+        <h1 className="large">{tab === 'tasks' ? 'Моменты' : 'Награды'}</h1>
+        <span style={{ fontSize: 17, fontWeight: 600, color: '#8E8E93' }}>{tab === 'tasks' ? `${got} из ${total}` : `${Object.keys(s.awards ?? {}).length} из ${AWARDS.filter(a => s.adultOn || !a.adult).length}`}</span>
       </div>
       <div className="row" style={{ background: '#E5E5EA', borderRadius: 10, padding: 2 }}>
-        {(['tasks', 'awards'] as const).map(t => <button key={t} onClick={() => setTab(t)} style={{ flex: 1, height: 32, borderRadius: 8, fontWeight: 600, fontSize: 15, background: tab === t ? '#fff' : 'transparent' }}>{t === 'tasks' ? 'Задания' : 'Ачивки'}</button>)}
+        {(['tasks', 'awards'] as const).map(t => <button key={t} onClick={() => setTab(t)} style={{ flex: 1, height: 32, borderRadius: 8, fontWeight: 600, fontSize: 15, background: tab === t ? '#fff' : 'transparent' }}>{t === 'tasks' ? 'Моменты' : 'Награды'}</button>)}
       </div>
       {tab === 'awards' && <AwardsGrid />}
-      {tab === 'tasks' && <>
-      <div style={{ display: 'flex', gap: 8, overflowX: 'auto', margin: '0 -20px', padding: '0 20px 2px' }}>
-        <button className={'chip' + (cat === 'all' ? ' on' : '')} onClick={() => setCat('all')}>Все</button>
-        {visibleCats(s.adultOn).map(c => <button key={c.id} className={'chip' + (cat === c.id ? ' on' : '')} style={{ whiteSpace: 'nowrap' }} onClick={() => setCat(c.id)}>{c.name}</button>)}
-      </div>
-      {cats.map(c => {
+      {tab === 'tasks' && cats.map(c => {
         const full = ACHIEVEMENTS.filter(a => a.cat === c.id);
         const done = full.filter(a => s.achDone[a.id]).length;
-        const list = cat === 'all' ? full.slice(0, 9) : full;
+        const isOpen = open === c.id; const dream = c.id === 'dreams';
+        const list = [...full].sort((x, y) => Number(!!s.achDone[y.id]) - Number(!!s.achDone[x.id]));
         return (
           <div className="col" key={c.id} style={{ gap: 10 }}>
-            <div className="row-between"><span className="h2">{c.name}</span>{cat === 'all' && full.length > 9 ? <button className="sub" style={{ color: '#007AFF', fontWeight: 600 }} onClick={() => setCat(c.id)}>Все {full.length} ›</button> : <span className="sub">{done}/{full.length}</span>}</div>
-            <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', rowGap: 16, columnGap: 4, padding: '16px 8px' }}>
-              {list.map(a => (
-                <button key={a.id} className="col" style={{ alignItems: 'center', gap: 8 }} onClick={() => go('quest:' + a.id)}>
-                  <Medal a={a} done={!!s.achDone[a.id]} size={72} />
-                  <span style={{ fontSize: 13, fontWeight: 600, textAlign: 'center', color: s.achDone[a.id] ? '#000' : '#6C6C70' }}>{a.name}</span>
-                </button>
-              ))}
-            </div>
+            <button className="card row-between" onClick={() => setOpen(isOpen ? null : c.id)} style={{ background: dream ? '#1C1C1E' : '#fff', color: dream ? '#fff' : '#000', textAlign: 'left' }}>
+              <div className="row" style={{ gap: 12 }}>
+                <Tile icon={dream ? 'crown' : (full[0]?.icon ?? 'star')} color={dream ? '#FFB800' : c.color} size={40} />
+                <div className="col" style={{ gap: 2 }}>
+                  <span style={{ fontSize: 17, fontWeight: 700 }}>{dream ? 'Мечты мира' : c.name}</span>
+                  <span style={{ fontSize: 13, color: dream ? '#AEAEB2' : '#8E8E93' }}>{dream ? 'Легендарные моменты, о которых мечтает каждый' : `${full.length} моментов`}</span>
+                </div>
+              </div>
+              <div className="col" style={{ alignItems: 'flex-end', gap: 4, minWidth: 64 }}>
+                <span style={{ fontSize: 15, fontWeight: 700 }}>{done} / {full.length}</span>
+                <div className="bar" style={{ width: 64, height: 5 }}><div style={{ width: `${(done / Math.max(1, full.length)) * 100}%`, background: dream ? '#FFB800' : c.color }} /></div>
+              </div>
+            </button>
+            {isOpen && (
+              <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', rowGap: 16, columnGap: 4, padding: '16px 8px' }}>
+                {list.map(a => (
+                  <button key={a.id} className="col" style={{ alignItems: 'center', gap: 8 }} onClick={() => go('quest:' + a.id)}>
+                    <Medal a={a} done={!!s.achDone[a.id]} size={72} />
+                    <span style={{ fontSize: 13, fontWeight: 600, textAlign: 'center', color: s.achDone[a.id] ? '#000' : '#6C6C70' }}>{a.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         );
       })}
-      </>}
     </Screen>
   );
 }
@@ -284,7 +282,7 @@ export function Quest({ id }: { id: string }) {
   const { s, actions } = useStore();
   const { go } = useNav();
   const a = ACH_BY_ID[id];
-  if (!a) return <Screen><BackLink label="Назад" /><p>Квест не найден</p></Screen>;
+  if (!a) return <Screen><BackLink label="Назад" /><p>Момент не найден</p></Screen>;
   const done = !!s.achDone[id];
   const active = s.dates.find(d => d.achId === id && d.status === 'active');
   const times = s.dates.filter(d => d.achId === id && d.status === 'done').length;
@@ -297,7 +295,7 @@ export function Quest({ id }: { id: string }) {
 
   return (
     <Screen>
-      <BackLink label="Задания" />
+      <BackLink label="Моменты" />
       <div className="col" style={{ alignItems: 'center', gap: 10 }}>
         <div className="medal" style={{ width: 128, height: 128, background: done ? color : '#C7C7CC', boxShadow: 'inset 0 0 0 7px rgba(255,255,255,.35)' }}><Icon name={a.icon} size={56} color="#fff" /></div>
         <h1 className="large" style={{ textAlign: 'center' }}>{a.name}</h1>
@@ -310,7 +308,7 @@ export function Quest({ id }: { id: string }) {
         </div>
       </div>
       <div className="card col" style={{ gap: 6 }}>
-        <span className="cap">Задание</span>
+        <span className="cap">Что это</span>
         <p style={{ margin: 0, fontSize: 17, lineHeight: 1.4 }}>{a.desc}</p>
       </div>
       {a.bonuses.length > 0 && (
@@ -326,12 +324,13 @@ export function Quest({ id }: { id: string }) {
       {a.auto ? (
         <div className="demo">Эта ачивка откроется сама, когда условие выполнится.</div>
       ) : active ? (
-        <button className="btn primary" onClick={() => go('date:' + active.id)}>Продолжить квест</button>
+        <button className="btn primary" onClick={() => go('date:' + active.id)}>Продолжить</button>
       ) : (
         <button className="btn primary" onClick={start}>
-          {done ? 'Сделать ещё раз' : 'Начать задание'}
+          {done ? 'Сделать ещё раз' : 'Делаем'}
         </button>
       )}
+      {!a.auto && <button className="btn gray" onClick={() => go('log:' + id)}>Мы это уже делали</button>}
       {done && !a.auto && <span className="sub" style={{ textAlign: 'center' }}>Повтор даёт половину XP и искр</span>}
     </Screen>
   );
@@ -386,12 +385,52 @@ export function Search({ id }: { id: string }) {
   );
 }
 
+function LoggedDate({ id }: { id: string }) {
+  const { s, actions, partner } = useStore();
+  const { go } = useNav();
+  const d = s.dates.find(x => x.id === id)!;
+  const num = s.dates.filter(x => x.createdAt <= d.createdAt).length;
+  const ids = d.achIds ?? [];
+  const myRating = d.rating[s.me] ?? 0; const theirRating = d.rating[other(s.me)];
+  return (
+    <Screen>
+      <BackLink label="Назад" />
+      <div className="col" style={{ gap: 4 }}>
+        <span className="cap" style={{ color: '#34C759' }}>{new Date(d.createdAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+        <h1 className="large">Свидание №{num}</h1>
+      </div>
+      {d.note && <div className="card" style={{ fontSize: 17, lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>{d.note}</div>}
+      {ids.length > 0 && (
+        <div className="col">
+          <span className="cap" style={{ paddingLeft: 16 }}>Собранные моменты</span>
+          <div className="group">
+            {ids.map(x => { const a = ACH_BY_ID[x]; return (
+              <button key={x} className="cell" onClick={() => go('quest:' + x)}>
+                <Tile icon={a.icon} color={catColor(a.cat)} size={36} />
+                <div className="cell-main"><span className="cell-title" style={{ fontWeight: 600 }}>{a.name}</span><span className="cell-sub">{TIERS[a.tier].name}</span></div>
+              </button>); })}
+          </div>
+        </div>
+      )}
+      <QuestPhotos dateId={d.id} achId={d.achId} />
+      <div className="card col" style={{ gap: 6 }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: '#FFB800' }}>Твоя оценка</span>
+        <div className="row" style={{ gap: 2 }}>
+          {[1, 2, 3, 4, 5].map(n => <button key={n} aria-label={`${n} из 5`} onClick={() => actions.rate(id, n)} style={{ fontSize: 26, color: n <= myRating ? '#FFCC00' : '#D1D1D6', lineHeight: 1 }}>★</button>)}
+        </div>
+        <span style={{ fontSize: 13, color: '#6C6C70' }}>{partner?.name}: {theirRating ? '★'.repeat(theirRating) : 'ещё не оценил(а)'}</span>
+      </div>
+    </Screen>
+  );
+}
+
 export function DateScreen({ id }: { id: string }) {
   const { s, me, partner, actions } = useStore();
   const { back, replace } = useNav();
   const toast = useToast();
   const d = s.dates.find(x => x.id === id);
-  if (!d) return <Screen><BackLink label="Назад" /><p>Квест не найден</p></Screen>;
+  if (!d) return <Screen><BackLink label="Назад" /><p>Момент не найден</p></Screen>;
+  if (d.note !== undefined) return <LoggedDate id={id} />;
   const a = ACH_BY_ID[d.achId];
   const num = s.dates.filter(x => x.createdAt <= d.createdAt).length;
   const done = d.status === 'done';
@@ -401,7 +440,7 @@ export function DateScreen({ id }: { id: string }) {
   const theyConfirmed = !!d.confirm[other(s.me)];
 
   const confirm = () => {
-    if (!iConfirmed && theyConfirmed) toast('Квест выполнен! Ачивка получена');
+    if (!iConfirmed && theyConfirmed) toast('Момент собран!');
     else if (!iConfirmed) toast('Отметили. Ждём подтверждения партнёра');
     actions.confirmDate(id);
   };
@@ -410,7 +449,7 @@ export function DateScreen({ id }: { id: string }) {
     <Screen>
       <BackLink label="Назад" />
       <div className="col" style={{ gap: 4 }}>
-        <span className="cap" style={{ color: done ? '#34C759' : '#FF9500' }}>{done ? `Задание «${a.name}» выполнено` : `Задание «${a.name}» в процессе`}</span>
+        <span className="cap" style={{ color: done ? '#34C759' : '#FF9500' }}>{done ? `«${a.name}» собран` : `«${a.name}» в процессе`}</span>
         <h1 className="large">Свидание №{num}</h1>
       </div>
 
@@ -488,7 +527,7 @@ export function DateScreen({ id }: { id: string }) {
       ) : (
         <>
           <button className={'btn ' + (iConfirmed ? 'gray' : 'green')} onClick={confirm}>{iConfirmed ? 'Отменить моё подтверждение' : 'Подтверждаю, выполнено'}</button>
-          <button className="btn danger" onClick={() => { actions.cancelDate(id); back(); replace('main'); }}>Отменить квест</button>
+          <button className="btn danger" onClick={() => { actions.cancelDate(id); back(); replace('main'); }}>Отменить</button>
         </>
       )}
     </Screen>

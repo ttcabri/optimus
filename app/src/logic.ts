@@ -11,6 +11,9 @@ export type DateRec = {
   rating: Partial<Record<UID, number>>; confirm: Partial<Record<UID, boolean>>;
   status: 'active' | 'done'; createdAt: string; doneAt?: string;
   first?: Partial<Record<UID, boolean>>;  // «для меня впервые», у каждого своё
+  note?: string;        // рассказ о свидании, если его отметили задним числом
+  achIds?: string[];    // какие моменты засчитаны этим свиданием
+  by?: UID;
 };
 export type LogKind = 'date' | 'intim' | 'fight' | 'peace';
 export type LogEntry = { id: string; kind: LogKind; at: string; by: UID };
@@ -67,6 +70,7 @@ export type Op =
   | { t: 'addJar'; id: string; title: string; target: number }
   | { t: 'putJar'; id: string; amount: number }
   | { t: 'removeJar'; id: string }
+  | { t: 'logDate'; id: string; day: string; text: string; achIds: string[] }
   | { t: 'toggleFirst'; id: string }
   | { t: 'mark'; id: string; kind: LogKind }
   | { t: 'unmark'; id: string }
@@ -173,7 +177,7 @@ export function applyOp(d: State, me: UID, op: Op) {
         const first = !d.achDone[r.achId];
         if (first) d.achDone[r.achId] = r.doneAt;
         d.xp += (first ? a.xp : Math.round(a.xp / 2)) + bonusDone * 15; // бюджет на награду не влияет
-        award(d, members(d), (first ? a.sparks : Math.round(a.sparks / 2)) + bonusDone * 10, `Задание «${a.name}»`);
+        award(d, members(d), (first ? a.sparks : Math.round(a.sparks / 2)) + bonusDone * 10, `Момент «${a.name}»`);
         for (const u of members(d)) if (r.first?.[u]) award(d, [u], 10, `Впервые: «${a.name}»`);
       }
       break;
@@ -181,6 +185,20 @@ export function applyOp(d: State, me: UID, op: Op) {
     case 'checkAuto':
       for (const a of awardsDue(d)) { const t = AWARD_BY_ID[a.id]; d.awards[a.id] = now(); d.xp += TIER_XP[t.tier][0]; award(d, members(d), TIER_XP[t.tier][1], `Ачивка «${t.name}»`); }
       break;
+    case 'logDate': {
+      if (date(op.id) || !/^\d{4}-\d{2}-\d{2}$/.test(op.day)) break;
+      const ids = [...new Set((op.achIds || []).filter(achExists))].slice(0, 10);
+      const at = new Date(op.day + 'T12:00:00Z').toISOString();
+      d.dates.unshift({ id: op.id, achId: ids[0] ?? 'free', achIds: ids, note: String(op.text ?? '').trim().slice(0, 2000), by: me, when: op.day, steps: [], spent: 0, budget: null, rating: {}, confirm: { [me]: true }, status: 'done', createdAt: at, doneAt: at });
+      d.xp += 30; award(d, members(d), 15, 'Свидание');
+      for (const id of ids) {
+        const a = ACH_BY_ID[id]; const first = !d.achDone[id];
+        if (first) d.achDone[id] = at;
+        d.xp += first ? a.xp : Math.round(a.xp / 2);
+        award(d, members(d), first ? a.sparks : Math.round(a.sparks / 2), `Момент «${a.name}»`);
+      }
+      break;
+    }
     case 'toggleFirst': {
       const r = date(op.id); if (!r || r.status === 'done') break;
       r.first ??= {}; r.first[me] = !r.first[me];
