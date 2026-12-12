@@ -95,8 +95,6 @@ export function Main() {
         </div>
       )}
 
-      <MarksCard />
-
       <QotdCard />
 
       <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go('album')}>
