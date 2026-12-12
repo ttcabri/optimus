@@ -140,9 +140,13 @@ export function applyOp(d: State, me: UID, op: Op) {
     case 'startQuest': {
       const a = ACH_BY_ID[op.achId]; if (!a || date(op.id)) break;
       const steps: Step[] = [];
-      if (op.place) steps.push({ text: 'Договориться о дне и времени', done: false, bonus: false });
-      steps.push({ text: a.name + ': выполнить задание', done: false, bonus: false });
-      a.bonuses.forEach(b => steps.push({ text: b, done: false, bonus: true }));
+      if (a.steps?.length) {
+        a.steps.forEach(t => steps.push({ text: t, done: false, bonus: false }));
+        if (a.challenge) steps.push({ text: a.challenge, done: false, bonus: true });
+      } else {
+        steps.push({ text: a.desc, done: false, bonus: false });
+        a.bonuses.forEach(b => steps.push({ text: b, done: false, bonus: true }));
+      }
       d.dates.unshift({ id: op.id, achId: op.achId, place: op.place, when: '', steps, spent: 0, budget: null, rating: {}, confirm: {}, status: 'active', createdAt: now() });
       break;
     }

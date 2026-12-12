@@ -22,6 +22,8 @@ async function initDb() {
   await db.query(`CREATE TABLE IF NOT EXISTS users (tg_id bigint PRIMARY KEY, name text NOT NULL, couple_id text REFERENCES couples(id), slot text NOT NULL, created_at timestamptz DEFAULT now())`);
   // Личный чат с помощником: виден только автору. Подсказки: короткие советы для партнёра без пересказа чата.
   await db.query(`CREATE TABLE IF NOT EXISTS ai_msgs (id bigserial PRIMARY KEY, tg_id bigint NOT NULL, role text NOT NULL, text text NOT NULL, created_at timestamptz DEFAULT now())`);
+  await db.query(`CREATE TABLE IF NOT EXISTS photos (id text PRIMARY KEY, couple_id text NOT NULL, slot text NOT NULL, date_id text, ach_id text, place text, taken_at timestamptz DEFAULT now(), mime text NOT NULL, data bytea NOT NULL)`);
+  await db.query(`CREATE INDEX IF NOT EXISTS photos_couple ON photos (couple_id, taken_at DESC)`);
   await db.query(`CREATE TABLE IF NOT EXISTS ai_hints (id bigserial PRIMARY KEY, couple_id text NOT NULL, slot text NOT NULL, text text NOT NULL, seen boolean DEFAULT false, created_at timestamptz DEFAULT now())`);
 }
 
@@ -82,6 +84,37 @@ async function aiSend({ tgId }: Ctx, body: any) {
   await db.query('INSERT INTO ai_msgs (tg_id, role, text) VALUES ($1, $2, $3)', [tgId, 'assistant', answer]);
   if (hint && c.state.users[other(c.slot)]) await db.query('INSERT INTO ai_hints (couple_id, slot, text) VALUES ($1, $2, $3)', [c.id, other(c.slot), hint.slice(0, 300)]);
   return aiGet({ tgId });
+}
+
+// ---- Фото ----
+const photoSig = (id: string) => crypto.createHmac('sha256', 'photo' + TOKEN).update(id).digest('hex').slice(0, 32);
+const photoUrl = (id: string) => `/p/${id}/${photoSig(id)}`;
+
+async function photosList({ tgId }: Ctx) {
+  const c = await coupleOf(tgId);
+  const { rows } = await db.query('SELECT id, slot, date_id, ach_id, place, taken_at FROM photos WHERE couple_id = $1 ORDER BY taken_at DESC LIMIT 2000', [c.id]);
+  return { photos: rows.map((r: any) => ({ id: r.id, by: r.slot, dateId: r.date_id, achId: r.ach_id, place: r.place, at: r.taken_at, url: photoUrl(r.id) })) };
+}
+
+async function photoAdd({ tgId }: Ctx, body: any) {
+  const c = await coupleOf(tgId);
+  const m = /^data:(image\/(jpeg|png|webp));base64,(.+)$/.exec(String(body.data || ''));
+  if (!m) throw new Error('Не получилось прочитать фото');
+  const buf = Buffer.from(m[3], 'base64');
+  if (buf.length > 2_500_000) throw new Error('Фото слишком большое');
+  const n = await db.query('SELECT count(*)::int n FROM photos WHERE couple_id = $1', [c.id]);
+  if (n.rows[0].n >= 2000) throw new Error('Альбом заполнен');
+  const dateId = body.dateId ? String(body.dateId).slice(0, 40) : null;
+  const dt = dateId ? c.state.dates.find(d => d.id === dateId) : undefined;
+  await db.query('INSERT INTO photos (id, couple_id, slot, date_id, ach_id, place, mime, data) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+    [crypto.randomUUID(), c.id, c.slot, dt ? dt.id : null, dt ? dt.achId : null, String(body.place ?? '').trim().slice(0, 80) || null, m[1], buf]);
+  return photosList({ tgId });
+}
+
+async function photoDel({ tgId }: Ctx, body: any) {
+  const c = await coupleOf(tgId);
+  await db.query('DELETE FROM photos WHERE id = $1 AND couple_id = $2', [String(body.id), c.id]);
+  return photosList({ tgId });
 }
 
 async function aiClear({ tgId }: Ctx) {
@@ -204,7 +237,7 @@ let indexHtml = '';
 const getIndex = () => indexHtml ||= fs.readFileSync(path.join(DIST, 'index.html'), 'utf8').replace('<head>', '<head>\n    <script src="https://telegram.org/js/telegram-web-app.js"></script>');
 
 const readBody = (req: http.IncomingMessage) => new Promise<any>((res, rej) => {
-  let s = ''; req.on('data', c => { s += c; if (s.length > 1e6) req.destroy(); });
+  let s = ''; req.on('data', c => { s += c; if (s.length > 4e6) req.destroy(); });
   req.on('end', () => { try { res(s ? JSON.parse(s) : {}); } catch { res({}); } }); req.on('error', rej);
 });
 const send = (res: http.ServerResponse, code: number, data: unknown) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
@@ -217,6 +250,9 @@ const routes: Record<string, (ctx: Ctx, body: any) => Promise<unknown>> = {
   'GET /api/ai': aiGet,
   'POST /api/ai': aiSend,
   'POST /api/ai/clear': aiClear,
+  'GET /api/photos': photosList,
+  'POST /api/photo': photoAdd,
+  'POST /api/photo/delete': photoDel,
 };
 
 http.createServer(async (req, res) => {
@@ -226,6 +262,15 @@ http.createServer(async (req, res) => {
       const body = await readBody(req); send(res, 200, { ok: true });
       onUpdate(body).catch(e => console.error('update', e));
       return;
+    }
+    const pm = /^\/p\/([\w-]{36})\/([0-9a-f]{32})$/.exec(url.pathname);
+    if (pm && req.method === 'GET') {
+      const a = Buffer.from(pm[2]), b = Buffer.from(photoSig(pm[1]));
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return send(res, 404, { error: 'Нет фото' });
+      const { rows } = await db.query('SELECT mime, data FROM photos WHERE id = $1', [pm[1]]);
+      if (!rows[0]) return send(res, 404, { error: 'Нет фото' });
+      res.writeHead(200, { 'content-type': rows[0].mime, 'cache-control': 'private, max-age=31536000, immutable' });
+      return res.end(rows[0].data);
     }
     if (url.pathname === '/health') return send(res, 200, { ok: true, bot: botName });
     const route = routes[`${req.method} ${url.pathname}`];

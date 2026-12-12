@@ -39,6 +39,8 @@ export type Achievement = {
   tier: Tier;
   tips?: string;
   variants?: Variants;
+  steps?: string[];     // как пройти: 3 шага, свои у каждой ачивки
+  challenge?: string;   // мини-вызов внутри, +15
   cat: CatId;
   name: string;
   desc: string;
@@ -122,7 +124,7 @@ const rows: Row[] = [
 ];
 
 const defaultBonuses = (cat: CatId): string[] => {
-  const b = ['Фото вдвоём'];
+  const b: string[] = [];
   if (cat === 'dates') b.push('Попробовать что-то впервые');
   if (cat === 'home') b.push('Без телефонов весь вечер');
   if (cat === 'trips') b.push('Найти место, которого нет в путеводителях');
@@ -140,12 +142,17 @@ const T: Record<string, Tier> = { О: 'common', Р: 'rare', Э: 'epic', Л: 'leg
 // Строка каталога: id|cat|tier|icon|name|task|tip|дёшево;нормально;с размахом|что искать на карте
 export function parseCatalog(text: string): Achievement[] {
   return text.trim().split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => {
-    const [id, cat, t, icon, name, desc, tips, vars, search] = l.split('|').map(x => x.trim());
+    // Новый формат (10 полей): id|cat|tier|icon|name|desc|tip|шаг1;шаг2;шаг3|search|мини-вызов
+    const f = l.split('|').map(x => x.trim());
+    const [id, cat, t, icon, name, desc, tips, vars, search] = f;
+    const isNew = f.length >= 10;
     const tier = T[t] ?? 'common';
     const v = vars ? vars.split(';').map(x => x.trim()) : [];
     return {
       id, tier, cat: cat as CatId, name, desc, icon, tips: tips || undefined,
-      variants: v.length === 3 ? (v as Variants) : undefined,
+      variants: !isNew && v.length === 3 ? (v as Variants) : undefined,
+      steps: isNew && v.length ? v : undefined,
+      challenge: isNew && f[9] ? f[9] : undefined,
       xp: TIERS[tier].xp, sparks: TIERS[tier].sparks, search: search || undefined,
       bonuses: defaultBonuses(cat as CatId),
     };

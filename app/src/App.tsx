@@ -9,6 +9,7 @@ import { Wallet, Shop, MyShop } from './screens/Sparks';
 import { Settings } from './screens/Settings';
 import { Assistant } from './screens/Assistant';
 import { Together } from './screens/Together';
+import { Album } from './screens/Album';
 
 const ToastC = createContext<(t: string) => void>(() => {});
 export const useToast = () => useContext(ToastC);
@@ -52,6 +53,7 @@ export default function App() {
       case 'settings': screen = <Settings />; break;
       case 'ai': screen = <Assistant />; break;
       case 'together': screen = <Together />; break;
+      case 'album': screen = <Album />; break;
       default: screen = <Main />;
     }
   }

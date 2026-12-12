@@ -5,6 +5,7 @@ import { questionsFor } from '../data/quiz';
 import { recommend } from '../profile';
 import { dayKey, qotdFor } from '../data/qotd';
 import { petOf } from './Together';
+import { QuestPhotos } from './Album';
 import { Avatar, BackLink, Icon, Medal, Screen, Spark, Tile, plural, useNav } from '../ui';
 import { useToast } from '../App';
 
@@ -94,6 +95,12 @@ export function Main() {
       )}
 
       <QotdCard />
+
+      <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go('album')}>
+        <Tile icon="camera" color="#FF9500" size={48} />
+        <div className="cell-main"><span className="h3">Альбом пары</span><span className="sub">Ваши фото с квестов по месяцам</span></div>
+        <span style={{ fontSize: 22, color: '#C7C7CC' }}>›</span>
+      </button>
 
       <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go('together')}>
         <span style={{ fontSize: 40, width: 48, textAlign: 'center' }}>{petOf(s).look}</span>
@@ -229,8 +236,7 @@ export function Quest({ id }: { id: string }) {
   const catName = CATS.find(c => c.id === a.cat)!.name;
 
   const start = () => {
-    if (a.search) go('search:' + id);
-    else { const did = actions.startQuest(id); go('date:' + did); }
+    const did = actions.startQuest(id); go('date:' + did);
   };
 
   return (
@@ -267,7 +273,7 @@ export function Quest({ id }: { id: string }) {
         <button className="btn primary" onClick={() => go('date:' + active.id)}>Продолжить квест</button>
       ) : (
         <button className="btn primary" onClick={start}>
-          {a.search ? <><Icon name="search" size={20} color="#fff" width={2.4} />Начать и найти место</> : done ? 'Сделать ещё раз' : 'Начать квест'}
+          {done ? 'Сделать ещё раз' : 'Начать квест'}
         </button>
       )}
       {done && !a.auto && <span className="sub" style={{ textAlign: 'center' }}>Повтор даёт половину XP и искр</span>}
@@ -350,47 +356,43 @@ export function DateScreen({ id }: { id: string }) {
       <div className="col" style={{ gap: 4 }}>
         <span className="cap" style={{ color: done ? '#34C759' : '#FF9500' }}>{done ? `Квест «${a.name}» выполнен` : `Квест «${a.name}» в процессе`}</span>
         <h1 className="large">Свидание №{num}</h1>
-        {d.place && <span className="sub">{d.place.name}</span>}
       </div>
 
-      {!done && (
-        <div className="card col" style={{ gap: 6 }}>
-          <span className="cap">Задание</span>
-          <span style={{ fontSize: 16, lineHeight: 1.4 }}>{a.desc}</span>
-          {a.tips && <><span className="cap" style={{ marginTop: 6 }}>Совет</span><span style={{ fontSize: 15, color: '#3A3A3C', lineHeight: 1.4 }}>{a.tips}</span></>}
+      <div className="card col" style={{ gap: 4 }}>
+        <span className="cap">Как пройти</span>
+        {d.steps.map((st, i) => !st.bonus && (
+          <button key={i} className="row" style={{ gap: 12, padding: '8px 0', textAlign: 'left' }} disabled={done} onClick={() => actions.toggleStep(id, i)} aria-pressed={st.done}>
+            <span className="check" style={{ background: st.done ? '#34C759' : '#fff', border: st.done ? 'none' : '2px solid #C7C7CC' }}><Icon name="check" size={14} color="#fff" width={3.5} /></span>
+            <span style={{ flex: 1, fontSize: 16, color: st.done ? '#8E8E93' : '#000', textDecoration: st.done ? 'line-through' : 'none' }}>{st.text}</span>
+          </button>
+        ))}
+      </div>
+
+      {a.tips && (
+        <div className="card col" style={{ gap: 4 }}>
+          <span className="cap">Совет</span>
+          <span style={{ fontSize: 16, lineHeight: 1.4 }}>{a.tips}</span>
         </div>
       )}
 
-      <div className="col">
-        <label className="lbl" htmlFor="when">Когда</label>
-        <input id="when" className="field" placeholder="Например, суббота 19:00" value={d.when} disabled={done} onChange={e => actions.setWhen(id, e.target.value)} />
-      </div>
+      {d.steps.map((st, i) => st.bonus && (
+        <button key={i} className="card row" style={{ gap: 12, background: '#FFF1DC', textAlign: 'left' }} disabled={done} onClick={() => actions.toggleStep(id, i)} aria-pressed={st.done}>
+          <span className="check" style={{ background: st.done ? '#FF9500' : '#fff', border: st.done ? 'none' : '2px solid #E0B070' }}><Icon name="check" size={14} color="#fff" width={3.5} /></span>
+          <div className="cell-main"><span style={{ fontSize: 13, fontWeight: 600, color: '#8A4B00' }}>Мини-вызов</span><span style={{ fontSize: 16, color: '#5A3300' }}>{st.text}</span></div>
+          <span style={{ fontWeight: 700, color: '#8A4B00' }}>+15</span>
+        </button>
+      ))}
 
-      <div className="col">
-        <span className="cap" style={{ paddingLeft: 16 }}>Пункты</span>
-        <div className="group">
-          {d.steps.map((st, i) => (
-            <button key={i} className="cell" disabled={done} onClick={() => actions.toggleStep(id, i)} aria-pressed={st.done}>
-              <span className="check" style={{ background: st.done ? '#34C759' : '#fff', border: st.done ? 'none' : '2px solid #C7C7CC' }}><Icon name="check" size={14} color="#fff" width={3.5} /></span>
-              <span className="cell-title" style={{ flex: 1, color: st.done ? '#8E8E93' : '#000' }}>{st.text}</span>
-              {st.bonus && <span style={{ fontWeight: 600, color: '#8E8E93', fontSize: 15 }}>+15</span>}
-            </button>
-          ))}
+      <QuestPhotos dateId={d.id} achId={d.achId} />
+
+      <div>
+        <div className="card col" style={{ gap: 4 }}>
+          <label className="cap" htmlFor="when">Когда</label>
+          <input id="when" placeholder="Суббота, 19:00" value={d.when} disabled={done} onChange={e => actions.setWhen(id, e.target.value)} style={{ border: 'none', outline: 'none', fontSize: 15, padding: 0, background: 'transparent', width: '100%' }} />
         </div>
       </div>
 
-      <div className="grid2">
-        <div className="card col" style={{ gap: 6 }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: '#34C759' }}>Потратили</span>
-          <div className="row" style={{ gap: 4 }}>
-            <input aria-label="Потратили, евро" type="number" inputMode="decimal" min={0} value={d.spent || ''} placeholder="0" disabled={done} onChange={e => actions.setSpent(id, Number(e.target.value) || 0)} style={{ width: '100%', border: 'none', fontSize: 28, fontWeight: 700, outline: 'none', background: 'transparent', padding: 0 }} />
-            <span style={{ fontSize: 22, fontWeight: 700 }}>€</span>
-          </div>
-          {d.budget !== null && <>
-            <div className="bar" style={{ height: 6 }}><div style={{ width: `${Math.min(100, (d.spent / d.budget) * 100)}%`, background: d.spent > d.budget ? '#FF3B30' : '#34C759' }} /></div>
-            <span style={{ fontSize: 13, color: '#6C6C70' }}>лимит {d.budget} €</span>
-          </>}
-        </div>
+      <div>
         <div className="card col" style={{ gap: 6 }}>
           <span style={{ fontSize: 13, fontWeight: 600, color: '#FFB800' }}>Твоя оценка</span>
           <div className="row" style={{ gap: 2 }}>
