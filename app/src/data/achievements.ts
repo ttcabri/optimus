@@ -1,5 +1,6 @@
 import { EXTRA } from './catalog';
 import { DETAILS } from './details';
+import { DETAILS2 } from './details2';
 export type CatId = 'dates' | 'home' | 'trips' | 'distance' | 'challenge' | 'people' | 'season' | 'adult' | 'secret'
   | 'food' | 'adventure' | 'skills' | 'care' | 'talks' | 'milestones' | 'holidays' | 'country' | 'dreams';
 
@@ -160,7 +161,7 @@ const seen = new Set(base.map(a => a.id));
 const ALL: Achievement[] = [...base, ...EXTRA.flatMap(parseCatalog).filter(a => !seen.has(a.id) && (seen.add(a.id), true))];
 
 // Подмешиваем шаги и советы из DETAILS.
-for (const line of DETAILS.trim().split('\n')) {
+for (const line of (DETAILS.trim() + '\n' + DETAILS2.trim()).split('\n')) {
   const [id, tips, steps] = line.split('|').map(x => x.trim());
   const a = ALL.find(x => x.id === id);
   if (a) { if (tips) a.tips = tips; if (steps) a.steps = steps.split(';').map(x => x.trim()); }
