@@ -3,6 +3,7 @@ import { daysTogether, levelOf, other, streakWeeks, useStore, XP_PER_LEVEL } fro
 import { ACHIEVEMENTS, ACH_BY_ID, CATS, TIERS, catColor, type CatId } from '../data/achievements';
 import { questionsFor } from '../data/quiz';
 import { recommend } from '../profile';
+import { dayKey, qotdFor } from '../data/qotd';
 import { Avatar, BackLink, Icon, Medal, Screen, Spark, Tile, plural, useNav } from '../ui';
 import { useToast } from '../App';
 
@@ -91,6 +92,8 @@ export function Main() {
         </div>
       )}
 
+      <QotdCard />
+
       <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go('ai')}>
         <Tile icon="heart" color="#AF52DE" size={48} />
         <div className="cell-main"><span className="h3">Помощник пары</span><span className="sub">Поговорить наедине и получить совет</span></div>
@@ -129,6 +132,42 @@ function Stat({ label, color, value, unit }: { label: string; color: string; val
     <div className="card col" style={{ gap: 6 }}>
       <span style={{ fontSize: 13, fontWeight: 600, color }}>{label}</span>
       <span style={{ fontSize: 32, fontWeight: 700, letterSpacing: -0.5 }}>{value} {unit && <span style={{ fontSize: 17, fontWeight: 600, color: '#8E8E93' }}>{unit}</span>}</span>
+    </div>
+  );
+}
+
+function qotdStreak(q: Record<string, Partial<Record<string, string>>>) {
+  let n = 0; const d = new Date();
+  if (!(q[dayKey(d)]?.a && q[dayKey(d)]?.b)) d.setDate(d.getDate() - 1);
+  while (q[dayKey(d)]?.a && q[dayKey(d)]?.b) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+
+function QotdCard() {
+  const { s, actions, partner, me } = useStore();
+  const day = dayKey();
+  const e = s.qotd?.[day] ?? {};
+  const mine = e[s.me], theirs = e[other(s.me)];
+  const [text, setText] = useState('');
+  const streak = qotdStreak(s.qotd ?? {});
+  return (
+    <div className="card col" style={{ gap: 10 }}>
+      <div className="row-between"><span className="cap">Вопрос дня</span>{streak > 0 && <span className="tag" style={{ background: '#FFF1DC', color: '#8A4B00' }}>Серия {streak} {plural(streak, 'день', 'дня', 'дней')}</span>}</div>
+      <span className="h3" style={{ lineHeight: 1.3 }}>{qotdFor(day)}</span>
+      {mine ? (
+        <div className="col" style={{ gap: 6 }}>
+          <span style={{ fontSize: 15 }}><b style={{ color: me.color }}>{me.name}:</b> {mine}</span>
+          <span style={{ fontSize: 15, color: theirs ? '#000' : '#8E8E93' }}><b style={{ color: partner?.color }}>{partner?.name ?? 'Партнёр'}:</b> {theirs ?? 'ещё не ответил(а)'}</span>
+        </div>
+      ) : (
+        <>
+          <div className="row" style={{ gap: 8 }}>
+            <input className="field gray" placeholder="Твой ответ" value={text} maxLength={500} onChange={e2 => setText(e2.target.value)} onKeyDown={e2 => { if (e2.key === 'Enter' && text.trim()) actions.qotd(day, text); }} />
+            <button className="pill" style={{ height: 50, borderRadius: 14 }} disabled={!text.trim()} onClick={() => actions.qotd(day, text)}>Ок</button>
+          </div>
+          <span className="sub">{theirs ? `${partner?.name ?? 'Партнёр'} уже ответил(а). Ответь, чтобы увидеть.` : 'Ответ партнёра откроется после твоего.'}</span>
+        </>
+      )}
     </div>
   );
 }

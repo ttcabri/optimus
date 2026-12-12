@@ -30,6 +30,7 @@ export type State = {
   coupons: Coupon[];
   quiz: Record<UID, Record<string, number[]>>;
   quizText: Record<UID, Record<string, string>>;
+  qotd: Record<string, Partial<Record<UID, string>>>;
   adultOn: boolean;
 };
 
@@ -53,7 +54,8 @@ export type Op =
   | { t: 'buyGood'; seller: UID; goodId: string; couponId: string }
   | { t: 'completeCoupon'; id: string }
   | { t: 'answer'; qid: string; opts: number[] }
-  | { t: 'answerText'; key: string; value: string };
+  | { t: 'answerText'; key: string; value: string }
+  | { t: 'qotd'; day: string; text: string };
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
 const now = () => new Date().toISOString();
@@ -73,7 +75,7 @@ export const fresh = (code?: string): State => ({
   startDate: null, xp: 0, achDone: {}, dates: [], wishes: [],
   sparks: { a: 0, b: 0 }, history: { a: [], b: [] },
   goods: { a: defaultGoods(), b: defaultGoods() },
-  coupons: [], quiz: { a: {}, b: {} }, quizText: { a: {}, b: {} }, adultOn: false,
+  coupons: [], quiz: { a: {}, b: {} }, quizText: { a: {}, b: {} }, qotd: {}, adultOn: false,
 });
 
 export const LEVELS = ['Новички', 'Первые шаги', 'Тёплая пара', 'Сладкая парочка', 'Команда', 'Неразлучные', 'Родные души', 'Легенды'];
@@ -112,6 +114,7 @@ export const autoDue = (d: State) => {
 export function normalize(d: State): State {
   d.quizText ??= { a: {}, b: {} };
   d.quizText.a ??= {}; d.quizText.b ??= {};
+  d.qotd ??= {};
   return d;
 }
 
@@ -183,6 +186,18 @@ export function applyOp(d: State, me: UID, op: Op) {
       break;
     }
     case 'completeCoupon': { const c = d.coupons.find(x => x.id === op.id); if (c && c.seller === me) c.status = 'done'; break; }
+    case 'qotd': {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(op.day)) break;
+      const v = String(op.text ?? '').trim().slice(0, 500);
+      if (!v) break;
+      const e = (d.qotd[op.day] ??= {});
+      const first = !e[me];
+      e[me] = v;
+      if (first) { award(d, [me], 5, 'Вопрос дня'); if (e[other(me)]) award(d, [me, other(me)], 5, 'Вы оба ответили на вопрос дня'); }
+      const keys = Object.keys(d.qotd).sort();
+      for (const k of keys.slice(0, Math.max(0, keys.length - 400))) delete d.qotd[k];
+      break;
+    }
     case 'answerText': {
       if (!TEXT_KEYS.includes(op.key)) break;
       const v = String(op.value ?? '').trim().slice(0, 120);

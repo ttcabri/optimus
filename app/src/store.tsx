@@ -54,6 +54,7 @@ function makeActions(dispatch: (op: Op) => void, setLocal: (fn: (d: State) => vo
     completeCoupon: (id: string) => dispatch({ t: 'completeCoupon', id }),
     answer: (qid: string, opts: number[]) => dispatch({ t: 'answer', qid, opts }),
     answerText: (key: string, value: string) => dispatch({ t: 'answerText', key, value }),
+    qotd: (day: string, text: string) => dispatch({ t: 'qotd', day, text }),
   };
 }
 
