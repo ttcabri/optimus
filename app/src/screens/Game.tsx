@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { daysTogether, levelOf, other, streakWeeks, useStore, XP_PER_LEVEL } from '../store';
-import { ACHIEVEMENTS, ACH_BY_ID, CATS, catColor, type CatId } from '../data/achievements';
-import { QUESTIONS } from '../data/quiz';
+import { ACHIEVEMENTS, ACH_BY_ID, CATS, TIERS, catColor, type CatId } from '../data/achievements';
+import { questionsFor } from '../data/quiz';
+import { recommend } from '../profile';
 import { Avatar, BackLink, Icon, Medal, Screen, Spark, Tile, plural, useNav } from '../ui';
 import { useToast } from '../App';
 
@@ -15,10 +16,10 @@ export function Main() {
   const doneDates = s.dates.filter(d => d.status === 'done').length;
   const active = s.dates.filter(d => d.status === 'active');
   const streak = streakWeeks(s);
-  const answered = QUESTIONS.filter(q => s.quiz[s.me][q.id]).length;
-  const pool = ACHIEVEMENTS.filter(a => a.search && !s.achDone[a.id] && (s.adultOn || a.cat !== 'adult'));
-  const week = Math.floor(Date.now() / (7 * 86400000));
-  const suggestion = pool.length ? pool[week % pool.length] : null;
+  const QS = questionsFor(s.adultOn);
+  const answered = QS.filter(q => q.key ? s.quizText?.[s.me]?.[q.key] : s.quiz[s.me]?.[q.id]?.length).length;
+  const total = QS.length;
+  const suggestion = recommend(s, ACHIEVEMENTS, 1)[0] ?? null;
   const doneList = ACHIEVEMENTS.filter(a => s.achDone[a.id]).sort((x, y) => s.achDone[y.id].localeCompare(s.achDone[x.id]));
   const row = [...doneList.slice(0, 4), ...ACHIEVEMENTS.filter(a => !s.achDone[a.id] && a.cat !== 'adult').slice(0, Math.max(0, 4 - doneList.length))];
   const circ = 2 * Math.PI * 40;
@@ -84,7 +85,7 @@ export function Main() {
           <span className="h2">Квест на выходные</span>
           <div className="card row" style={{ gap: 14 }}>
             <Tile icon={suggestion.icon} color={catColor(suggestion.cat)} size={56} />
-            <div className="cell-main"><span className="h3">{suggestion.name}</span><span className="sub">{suggestion.search} · +{suggestion.xp} XP</span></div>
+            <div className="cell-main"><span className="h3">{suggestion.name}</span><span className="sub">{TIERS[suggestion.tier].name} · +{suggestion.xp} XP</span></div>
             <button className="pill" onClick={() => go('quest:' + suggestion.id)}>Берём</button>
           </div>
         </div>
@@ -92,13 +93,13 @@ export function Main() {
 
       <div className="col">
         <span className="h2">Анкета пары</span>
-        <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go(answered < 40 ? 'quiz' : 'quizres')}>
+        <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go(answered < total ? 'quiz' : 'quizres')}>
           <Tile icon="list" color="#007AFF" size={48} />
           <div className="cell-main" style={{ gap: 6 }}>
-            <span className="h3">{answered < 40 ? `Ответов: ${answered} из 40` : 'Анкета заполнена'}</span>
-            <div className="bar"><div style={{ width: `${(answered / 40) * 100}%`, background: '#007AFF' }} /></div>
+            <span className="h3">{answered < total ? `Ответов: ${answered} из ${total}` : 'Анкета заполнена'}</span>
+            <div className="bar"><div style={{ width: `${(answered / total) * 100}%`, background: '#007AFF' }} /></div>
           </div>
-          <span style={{ color: '#007AFF', fontWeight: 600 }}>{answered < 40 ? 'Дальше' : 'Совпадения'}</span>
+          <span style={{ color: '#007AFF', fontWeight: 600 }}>{answered < total ? 'Дальше' : 'Итоги'}</span>
         </button>
       </div>
 
@@ -143,11 +144,12 @@ export function Achievements() {
         {visibleCats(s.adultOn).map(c => <button key={c.id} className={'chip' + (cat === c.id ? ' on' : '')} style={{ whiteSpace: 'nowrap' }} onClick={() => setCat(c.id)}>{c.name}</button>)}
       </div>
       {cats.map(c => {
-        const list = ACHIEVEMENTS.filter(a => a.cat === c.id);
-        const done = list.filter(a => s.achDone[a.id]).length;
+        const full = ACHIEVEMENTS.filter(a => a.cat === c.id);
+        const done = full.filter(a => s.achDone[a.id]).length;
+        const list = cat === 'all' ? full.slice(0, 9) : full;
         return (
           <div className="col" key={c.id} style={{ gap: 10 }}>
-            <div className="row-between"><span className="h2">{c.name}</span><span className="sub">{done}/{list.length}</span></div>
+            <div className="row-between"><span className="h2">{c.name}</span>{cat === 'all' && full.length > 9 ? <button className="sub" style={{ color: '#007AFF', fontWeight: 600 }} onClick={() => setCat(c.id)}>Все {full.length} ›</button> : <span className="sub">{done}/{full.length}</span>}</div>
             <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', rowGap: 16, columnGap: 4, padding: '16px 8px' }}>
               {list.map(a => (
                 <button key={a.id} className="col" style={{ alignItems: 'center', gap: 8 }} onClick={() => go('quest:' + a.id)}>
@@ -187,6 +189,7 @@ export function Quest({ id }: { id: string }) {
         <h1 className="large" style={{ textAlign: 'center' }}>{a.name}</h1>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
           <span className="tag" style={{ background: color + '22', color: a.cat === 'adult' ? '#000' : color }}>{catName}</span>
+          <span className="tag" style={{ background: TIERS[a.tier].color, color: '#fff' }}>{TIERS[a.tier].name}</span>
           <span className="tag" style={{ background: '#E3F6E8', color: '#1A7F37' }}>+{a.xp} XP</span>
           <span className="tag" style={{ background: '#FFF1DC', color: '#8A4B00' }}><Spark size={13} color="#C46A00" />+{a.sparks}</span>
           {done && <span className="tag" style={{ background: '#E8F1FF', color: '#0062CC' }}>Выполнено{times > 1 ? ` × ${times}` : ''}</span>}
@@ -195,7 +198,22 @@ export function Quest({ id }: { id: string }) {
       <div className="card col" style={{ gap: 6 }}>
         <span className="cap">Задание</span>
         <p style={{ margin: 0, fontSize: 17, lineHeight: 1.4 }}>{a.desc}</p>
+        {a.tips && <p style={{ margin: '6px 0 0', fontSize: 15, color: '#3A3A3C', lineHeight: 1.4 }}><b>Совет:</b> {a.tips}</p>}
       </div>
+      {a.variants && (
+        <div className="col">
+          <span className="cap" style={{ paddingLeft: 16 }}>Как провести</span>
+          <div className="group">
+            {a.variants.map((v, k) => (
+              <div className="cell" key={k}>
+                <span className="tag" style={{ background: '#F2F2F7', color: '#3A3A3C', minWidth: 92, justifyContent: 'center' }}>{['Дёшево', 'Нормально', 'С размахом'][k]}</span>
+                <span className="cell-title" style={{ flex: 1, fontWeight: 500 }}>{v}</span>
+              </div>
+            ))}
+          </div>
+          <span className="sub" style={{ paddingLeft: 16 }}>Награда одинаковая при любом варианте.</span>
+        </div>
+      )}
       {a.bonuses.length > 0 && (
         <div className="col">
           <span className="cap" style={{ paddingLeft: 16 }}>Бонусы внутри</span>
@@ -220,19 +238,17 @@ export function Quest({ id }: { id: string }) {
   );
 }
 
-const TOWNS = [
-  { town: 'Девентер', meta: 'рядом с Твелло · около 9 км', note: 'Ближе всего ко второй половинке.' },
-  { town: 'Апелдорн', meta: 'около 14 км от Твелло', note: 'Большой выбор, удобно добираться.' },
-  { town: 'Зволле', meta: 'посередине между вами', note: 'Честно: примерно поровну ехать обоим.' },
-];
-
 export function Search({ id }: { id: string }) {
-  const { actions } = useStore();
+  const { s, actions } = useStore();
   const { go } = useNav();
   const a = ACH_BY_ID[id];
+  const myCity = [s.quizText?.[s.me]?.city, s.quizText?.[s.me]?.country].filter(Boolean).join(', ');
+  const herCity = [s.quizText?.[other(s.me)]?.city, s.quizText?.[other(s.me)]?.country].filter(Boolean).join(', ');
+  const [city, setCity] = useState(myCity);
   const [own, setOwn] = useState('');
   const maps = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
   const pick = (name: string, meta: string) => { const did = actions.startQuest(id, { name, meta }); go('date:' + did); };
+  const towns = [...new Set([myCity, herCity].filter(Boolean))];
 
   return (
     <Screen>
@@ -241,28 +257,29 @@ export function Search({ id }: { id: string }) {
         <h1 className="large">Где играем?</h1>
         <span className="sub">Ищем: {a.search?.toLowerCase()}</span>
       </div>
-      <div className="demo">Пока это ручной поиск: открывай Google Карты, смотри места и выбирай город. Когда подключим ключ Google, здесь появятся конкретные места с рейтингом, ценой и часами работы.</div>
-      {TOWNS.map((t, i) => (
-        <div key={t.town} className="card col" style={{ gap: 12, border: i === 0 ? '2px solid #007AFF' : '2px solid transparent' }}>
-          <div className="row" style={{ alignItems: 'flex-start' }}>
-            <Tile icon={a.icon} color={catColor(a.cat)} size={52} />
-            <div className="cell-main">
-              {i === 0 && <span style={{ fontSize: 12, fontWeight: 700, color: '#007AFF', textTransform: 'uppercase', letterSpacing: 0.4 }}>Лучший вариант</span>}
-              <span className="h3">{a.search} · {t.town}</span>
-              <span className="cell-sub">{t.meta}</span>
-            </div>
-          </div>
-          <span style={{ fontSize: 15, color: '#3A3A3C' }}>{t.note}</span>
-          <div className="grid2" style={{ gap: 8 }}>
-            <a className="btn gray" style={{ height: 40, borderRadius: 12, fontSize: 15, textDecoration: 'none' }} href={maps(`${a.search} ${t.town}`)} target="_blank" rel="noreferrer">Google Карты</a>
-            <button className="btn primary" style={{ height: 40, borderRadius: 12, fontSize: 15 }} onClick={() => pick(`${a.search}, ${t.town}`, t.meta)}>Выбираем</button>
+      <div className="col">
+        <label className="lbl" htmlFor="city">Город</label>
+        <input id="city" className="field" placeholder="Например: Лиссабон" value={city} onChange={e => setCity(e.target.value)} />
+        {towns.length > 1 && <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>{towns.map(t => <button key={t} className="pill" onClick={() => setCity(t)}>{t}</button>)}</div>}
+        {!myCity && <span className="sub">Совет: укажи город в анкете, и он подставится сам.</span>}
+      </div>
+      <div className="card col" style={{ gap: 12 }}>
+        <div className="row" style={{ alignItems: 'flex-start' }}>
+          <Tile icon={a.icon} color={catColor(a.cat)} size={52} />
+          <div className="cell-main">
+            <span className="h3">{a.search}{city ? ` · ${city}` : ''}</span>
+            <span className="cell-sub">Открой карту, выбери место и вернись сюда</span>
           </div>
         </div>
-      ))}
+        <div className="grid2" style={{ gap: 8 }}>
+          <a className="btn gray" style={{ height: 40, borderRadius: 12, fontSize: 15, textDecoration: 'none' }} href={maps(`${a.search} ${city}`.trim())} target="_blank" rel="noreferrer">Google Карты</a>
+          <button className="btn primary" style={{ height: 40, borderRadius: 12, fontSize: 15 }} disabled={!city.trim()} onClick={() => pick(`${a.search}, ${city.trim()}`, city.trim())}>Выбираем город</button>
+        </div>
+      </div>
       <div className="col">
-        <label className="lbl" htmlFor="own">Или впиши своё место</label>
+        <label className="lbl" htmlFor="own">Или впиши конкретное место</label>
         <div className="row">
-          <input id="own" className="field" placeholder="Название и город" value={own} onChange={e => setOwn(e.target.value)} />
+          <input id="own" className="field" placeholder="Название и адрес" value={own} onChange={e => setOwn(e.target.value)} />
           <button className="pill" style={{ height: 50, borderRadius: 14 }} disabled={!own.trim()} onClick={() => pick(own.trim(), 'своё место')}>Ок</button>
         </div>
       </div>

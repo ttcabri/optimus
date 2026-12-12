@@ -29,6 +29,7 @@ export type State = {
   goods: Record<UID, Good[]>;
   coupons: Coupon[];
   quiz: Record<UID, Record<string, number[]>>;
+  quizText: Record<UID, Record<string, string>>;
   adultOn: boolean;
 };
 
@@ -51,7 +52,8 @@ export type Op =
   | { t: 'removeGood'; id: string }
   | { t: 'buyGood'; seller: UID; goodId: string; couponId: string }
   | { t: 'completeCoupon'; id: string }
-  | { t: 'answer'; qid: string; opts: number[] };
+  | { t: 'answer'; qid: string; opts: number[] }
+  | { t: 'answerText'; key: string; value: string };
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
 const now = () => new Date().toISOString();
@@ -71,7 +73,7 @@ export const fresh = (code?: string): State => ({
   startDate: null, xp: 0, achDone: {}, dates: [], wishes: [],
   sparks: { a: 0, b: 0 }, history: { a: [], b: [] },
   goods: { a: defaultGoods(), b: defaultGoods() },
-  coupons: [], quiz: { a: {}, b: {} }, adultOn: false,
+  coupons: [], quiz: { a: {}, b: {} }, quizText: { a: {}, b: {} }, adultOn: false,
 });
 
 export const LEVELS = ['Новички', 'Первые шаги', 'Тёплая пара', 'Сладкая парочка', 'Команда', 'Неразлучные', 'Родные души', 'Легенды'];
@@ -106,8 +108,18 @@ export const autoDue = (d: State) => {
     ((a.auto === 'days100' && days >= 100) || (a.auto === 'days182' && days >= 182) || (a.auto === 'streak10' && streak >= 10)));
 };
 
+// Приводит старое состояние к текущей схеме (сервер хранит JSON, поля добавляются со временем).
+export function normalize(d: State): State {
+  d.quizText ??= { a: {}, b: {} };
+  d.quizText.a ??= {}; d.quizText.b ??= {};
+  return d;
+}
+
+const TEXT_KEYS = ['birthYear', 'birthPlace', 'country', 'city', 'languages', 'job'];
+
 // Mutates d. Same code runs in the browser and on the server.
 export function applyOp(d: State, me: UID, op: Op) {
+  normalize(d);
   const date = (id: string) => d.dates.find(x => x.id === id);
   switch (op.t) {
     case 'setStart': d.startDate = op.iso; break;
@@ -118,7 +130,7 @@ export function applyOp(d: State, me: UID, op: Op) {
       if (op.place) steps.push({ text: 'Договориться о дне и времени', done: false, bonus: false });
       steps.push({ text: a.name + ': выполнить задание', done: false, bonus: false });
       a.bonuses.forEach(b => steps.push({ text: b, done: false, bonus: true }));
-      d.dates.unshift({ id: op.id, achId: op.achId, place: op.place, when: '', steps, spent: 0, budget: a.search ? 40 : null, rating: {}, confirm: {}, status: 'active', createdAt: now() });
+      d.dates.unshift({ id: op.id, achId: op.achId, place: op.place, when: '', steps, spent: 0, budget: null, rating: {}, confirm: {}, status: 'active', createdAt: now() });
       break;
     }
     case 'toggleStep': { const r = date(op.id); if (r && r.status === 'active' && r.steps[op.i]) r.steps[op.i].done = !r.steps[op.i].done; break; }
@@ -133,11 +145,10 @@ export function applyOp(d: State, me: UID, op: Op) {
       if (both) {
         const a = ACH_BY_ID[r.achId];
         const bonusDone = r.steps.filter(s => s.bonus && s.done).length;
-        const budgetOk = r.budget !== null && r.spent > 0 && r.spent <= r.budget;
         r.status = 'done'; r.doneAt = now();
         const first = !d.achDone[r.achId];
         if (first) d.achDone[r.achId] = r.doneAt;
-        d.xp += (first ? a.xp : Math.round(a.xp / 2)) + bonusDone * 15 + (budgetOk ? 10 : 0);
+        d.xp += (first ? a.xp : Math.round(a.xp / 2)) + bonusDone * 15; // бюджет на награду не влияет
         award(d, members(d), (first ? a.sparks : Math.round(a.sparks / 2)) + bonusDone * 10, `Квест «${a.name}»`);
       }
       break;
@@ -172,8 +183,16 @@ export function applyOp(d: State, me: UID, op: Op) {
       break;
     }
     case 'completeCoupon': { const c = d.coupons.find(x => x.id === op.id); if (c && c.seller === me) c.status = 'done'; break; }
+    case 'answerText': {
+      if (!TEXT_KEYS.includes(op.key)) break;
+      const v = String(op.value ?? '').trim().slice(0, 120);
+      const first = !d.quizText[me][op.key];
+      if (v) d.quizText[me][op.key] = v; else delete d.quizText[me][op.key];
+      if (first && v) award(d, [me], 5, 'Ответ в анкете');
+      break;
+    }
     case 'answer': {
-      const opts = (op.opts || []).filter(n => Number.isInteger(n) && n >= 0 && n < 10).slice(0, 10);
+      const opts = (op.opts || []).filter(n => Number.isInteger(n) && n >= 0 && n < 12).slice(0, 12);
       if (!opts.length) break;
       const first = !d.quiz[me][op.qid];
       d.quiz[me][op.qid] = opts;

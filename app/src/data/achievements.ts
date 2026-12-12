@@ -1,4 +1,6 @@
-export type CatId = 'dates' | 'home' | 'trips' | 'distance' | 'challenge' | 'people' | 'season' | 'adult' | 'secret';
+import { EXTRA } from './catalog';
+export type CatId = 'dates' | 'home' | 'trips' | 'distance' | 'challenge' | 'people' | 'season' | 'adult' | 'secret'
+  | 'food' | 'adventure' | 'skills' | 'care' | 'talks' | 'milestones' | 'holidays' | 'country' | 'dreams';
 
 export const CATS: { id: CatId; name: string; color: string }[] = [
   { id: 'dates', name: 'Свидания', color: '#FF2D55' },
@@ -8,12 +10,35 @@ export const CATS: { id: CatId; name: string; color: string }[] = [
   { id: 'challenge', name: 'Вызовы', color: '#34C759' },
   { id: 'people', name: 'Люди', color: '#007AFF' },
   { id: 'season', name: 'Сезонные', color: '#FF6B00' },
+  { id: 'food', name: 'Кухни мира', color: '#E8590C' },
+  { id: 'adventure', name: 'Приключения', color: '#2F9E44' },
+  { id: 'skills', name: 'Навыки', color: '#5856D6' },
+  { id: 'care', name: 'Забота', color: '#FF6482' },
+  { id: 'talks', name: 'Разговоры', color: '#0A84FF' },
+  { id: 'milestones', name: 'Вехи', color: '#B8860B' },
+  { id: 'holidays', name: 'Праздники', color: '#D63384' },
+  { id: 'country', name: 'Своя страна', color: '#0CA678' },
+  { id: 'dreams', name: 'Мечты', color: '#7048E8' },
   { id: 'adult', name: '18+', color: '#1C1C1E' },
   { id: 'secret', name: 'Секретные', color: '#FFB800' },
 ];
 
+export type Tier = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
+export const TIERS: Record<Tier, { name: string; xp: number; sparks: number; color: string }> = {
+  common: { name: 'Обычная', xp: 20, sparks: 10, color: '#8E8E93' },
+  rare: { name: 'Редкая', xp: 50, sparks: 25, color: '#007AFF' },
+  epic: { name: 'Эпическая', xp: 120, sparks: 60, color: '#AF52DE' },
+  legendary: { name: 'Легендарная', xp: 400, sparks: 200, color: '#FF9500' },
+  mythic: { name: 'Мифическая', xp: 1000, sparks: 500, color: '#FF2D55' },
+};
+// Три способа провести. Награда одинаковая, бюджет на неё не влияет.
+export type Variants = [cheap: string, normal: string, big: string];
+
 export type Achievement = {
   id: string;
+  tier: Tier;
+  tips?: string;
+  variants?: Variants;
   cat: CatId;
   name: string;
   desc: string;
@@ -53,7 +78,7 @@ const rows: Row[] = [
   ['sunrise', 'trips', 'Рассвет вместе', 'Встретьте рассвет вместе. Не спать или проснуться рано, решать вам.', 'sun', 80, 'Смотровая площадка'],
   ['sunset', 'trips', 'Закат на берегу', 'Посмотрите закат у воды.', 'wave', 60, 'Набережная'],
   ['bike', 'trips', 'Велодень', 'Проедьте вместе на велосипедах хотя бы 20 км.', 'bike', 80, 'Прокат велосипедов'],
-  ['amsterdam', 'trips', 'Амстердам за день', 'Проведите в Амстердаме целый день по своему маршруту.', 'city', 80, 'Что посмотреть в Амстердаме'],
+  ['amsterdam', 'trips', 'Столица за день', 'Проведите целый день в столице своей страны по своему маршруту.', 'city', 80, 'Что посмотреть в столице'],
   ['museum', 'trips', 'Музейная ночь', 'Сходите в музей. Каждый выбирает по одному любимому экспонату.', 'museum', 60, 'Музей'],
   ['passport', 'trips', 'Паспорт', 'Первая поездка вместе за границу.', 'plane', 200, null],
 
@@ -79,8 +104,8 @@ const rows: Row[] = [
   ['first-snow', 'season', 'Первый снег', 'Сделайте фото вдвоём под первым снегом.', 'snow', 40, null],
   ['new-year', 'season', 'Новый год вместе', 'Встретьте Новый год вдвоём.', 'star', 100, null],
   ['halloween', 'season', 'Хэллоуин в костюмах', 'Наденьте парные костюмы на Хэллоуин.', 'ghost', 60, null],
-  ['tulips', 'season', 'Тюльпановые поля', 'Сфотографируйтесь среди тюльпанов весной.', 'flower', 60, 'Тюльпановые поля'],
-  ['koningsdag', 'season', 'Koningsdag', 'Отпразднуйте День короля в оранжевом.', 'crown', 60, null],
+  ['tulips', 'season', 'Цветочные поля', 'Сфотографируйтесь среди цветущего поля в сезон цветения.', 'flower', 60, 'Цветочные поля'],
+  ['koningsdag', 'season', 'Национальный праздник', 'Отпразднуйте главный праздник вашей страны так, как его празднуют местные.', 'crown', 60, null],
 
   ['hotel', 'adult', 'Номер с видом', 'Проведите ночь в отеле.', 'bed', 100, 'Отель'],
   ['new-place', 'adult', 'Не дома', 'Новое место. Подробности знаете только вы.', 'flame', 80, null],
@@ -96,22 +121,39 @@ const rows: Row[] = [
   ['three-words', 'secret', 'Три слова', 'Первое «люблю».', 'heart', 150, null, []],
 ];
 
-const defaultBonuses = (cat: CatId, search: string | null): string[] => {
+const defaultBonuses = (cat: CatId): string[] => {
   const b = ['Фото вдвоём'];
-  if (search) b.push('Уложиться в бюджет');
   if (cat === 'dates') b.push('Попробовать что-то впервые');
   if (cat === 'home') b.push('Без телефонов весь вечер');
   if (cat === 'trips') b.push('Найти место, которого нет в путеводителях');
   return b;
 };
 
-export const ACHIEVEMENTS: Achievement[] = rows.map(([id, cat, name, desc, icon, xp, search, bonuses, auto]) => ({
-  id, cat, name, desc, icon, xp,
-  sparks: Math.round(xp * 0.6),
-  search: search ?? undefined,
-  bonuses: bonuses ?? defaultBonuses(cat, search),
-  auto,
-}));
+const tierOfXp = (xp: number): Tier => (xp <= 40 ? 'common' : xp <= 80 ? 'rare' : xp <= 150 ? 'epic' : 'legendary');
+
+const base: Achievement[] = rows.map(([id, cat, name, desc, icon, xp, search, bonuses, auto]) => {
+  const tier = tierOfXp(xp);
+  return { id, tier, cat, name, desc, icon, xp: TIERS[tier].xp, sparks: TIERS[tier].sparks, search: search ?? undefined, bonuses: bonuses ?? defaultBonuses(cat), auto };
+});
+
+const T: Record<string, Tier> = { О: 'common', Р: 'rare', Э: 'epic', Л: 'legendary', М: 'mythic' };
+// Строка каталога: id|cat|tier|icon|name|task|tip|дёшево;нормально;с размахом|что искать на карте
+export function parseCatalog(text: string): Achievement[] {
+  return text.trim().split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => {
+    const [id, cat, t, icon, name, desc, tips, vars, search] = l.split('|').map(x => x.trim());
+    const tier = T[t] ?? 'common';
+    const v = vars ? vars.split(';').map(x => x.trim()) : [];
+    return {
+      id, tier, cat: cat as CatId, name, desc, icon, tips: tips || undefined,
+      variants: v.length === 3 ? (v as Variants) : undefined,
+      xp: TIERS[tier].xp, sparks: TIERS[tier].sparks, search: search || undefined,
+      bonuses: defaultBonuses(cat as CatId),
+    };
+  });
+}
+
+const seen = new Set(base.map(a => a.id));
+export const ACHIEVEMENTS: Achievement[] = [...base, ...EXTRA.flatMap(parseCatalog).filter(a => !seen.has(a.id) && (seen.add(a.id), true))];
 
 export const ACH_BY_ID: Record<string, Achievement> = Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, a]));
 export const catColor = (c: CatId) => CATS.find(x => x.id === c)!.color;
