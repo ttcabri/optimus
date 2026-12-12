@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { applyOp, COLORS, fresh, type Op, type State, type UID } from '../app/src/logic';
+import { applyOp, COLORS, fresh, other, type Op, type State, type UID } from '../app/src/logic';
+import { aiSummary } from '../app/src/profile';
+import { ACH_BY_ID } from '../app/src/data/achievements';
 
 const PORT = Number(process.env.PORT || 3000);
 const TOKEN = process.env.BOT_TOKEN || '';
@@ -18,6 +20,73 @@ let botName = '';
 async function initDb() {
   await db.query(`CREATE TABLE IF NOT EXISTS couples (id text PRIMARY KEY, code text UNIQUE NOT NULL, state jsonb NOT NULL, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now())`);
   await db.query(`CREATE TABLE IF NOT EXISTS users (tg_id bigint PRIMARY KEY, name text NOT NULL, couple_id text REFERENCES couples(id), slot text NOT NULL, created_at timestamptz DEFAULT now())`);
+  // Личный чат с помощником: виден только автору. Подсказки: короткие советы для партнёра без пересказа чата.
+  await db.query(`CREATE TABLE IF NOT EXISTS ai_msgs (id bigserial PRIMARY KEY, tg_id bigint NOT NULL, role text NOT NULL, text text NOT NULL, created_at timestamptz DEFAULT now())`);
+  await db.query(`CREATE TABLE IF NOT EXISTS ai_hints (id bigserial PRIMARY KEY, couple_id text NOT NULL, slot text NOT NULL, text text NOT NULL, seen boolean DEFAULT false, created_at timestamptz DEFAULT now())`);
+}
+
+// ---- AI-помощник ----
+const AI_KEY = process.env.ANTHROPIC_API_KEY || '';
+const AI_MODEL = process.env.AI_MODEL || 'claude-sonnet-5-5';
+
+function aiSystem(st: State, slot: UID) {
+  const me = st.users[slot]?.name || 'пользователь';
+  const partner = st.users[other(slot)]?.name || 'партнёр';
+  const recent = st.dates.filter(d => d.status === 'done').slice(0, 8).map(d => ACH_BY_ID[d.achId]?.name).filter(Boolean).join(', ');
+  return `Ты тёплый и честный помощник пары в приложении «Вдвоём», по стилю как семейный психолог. Ты говоришь лично с ${me}. Партнёр: ${partner}. Отвечай на языке собеседника, коротко и по делу, без воды и без длинных тире.
+
+Что известно из анкет:
+${aiSummary(st, slot)}
+${st.users[other(slot)] ? aiSummary(st, other(slot)) : ''}
+Вместе с: ${st.startDate || 'неизвестно'}. Недавние свидания: ${recent || 'пока нет'}.
+
+Правила:
+- Этот разговор конфиденциален. Никогда не пересказывай партнёру слова собеседника и не цитируй их.
+- Помогай понять себя и партнёра, предлагай конкретные маленькие шаги и ачивки из приложения.
+- Не принимай сторону в споре, не ставь диагнозы. Если тема серьёзная (насилие, угроза жизни, тяжёлое состояние), мягко посоветуй обратиться к специалисту или в экстренные службы.
+- Если из разговора видно, что партнёру стоит что-то знать, чтобы отношения стали лучше, добавь в самом конце одну строку вида <hint>совет для ${partner}</hint>. Совет должен быть общим и ненавязчивым (например «на этой неделе хорошо бы устроить вечер без телефонов»), без упоминания этого разговора, без секретов и без слов «${me} сказал(а)». Если подсказка не нужна, не добавляй строку.`;
+}
+
+async function coupleOf(tgId: number) {
+  const { rows } = await db.query('SELECT u.slot, c.id, c.state FROM users u JOIN couples c ON c.id = u.couple_id WHERE u.tg_id = $1', [tgId]);
+  if (!rows[0]) throw new Error('Сначала зарегистрируйся');
+  return { slot: rows[0].slot as UID, id: rows[0].id as string, state: { ...fresh(''), ...(rows[0].state as State) } };
+}
+
+async function aiGet({ tgId }: Ctx) {
+  const c = await coupleOf(tgId);
+  const { rows } = await db.query('SELECT role, text, created_at FROM ai_msgs WHERE tg_id = $1 ORDER BY id DESC LIMIT 60', [tgId]);
+  const hints = await db.query('SELECT id, text, created_at FROM ai_hints WHERE couple_id = $1 AND slot = $2 ORDER BY id DESC LIMIT 5', [c.id, c.slot]);
+  return { enabled: !!AI_KEY, messages: rows.reverse(), hints: hints.rows };
+}
+
+async function aiSend({ tgId }: Ctx, body: any) {
+  if (!AI_KEY) throw new Error('Помощник скоро появится');
+  const text = String(body.text ?? '').trim().slice(0, 2000);
+  if (!text) throw new Error('Пустое сообщение');
+  const c = await coupleOf(tgId);
+  const recent = await db.query(`SELECT count(*)::int n FROM ai_msgs WHERE tg_id = $1 AND role = 'user' AND created_at > now() - interval '1 day'`, [tgId]);
+  if (recent.rows[0].n >= 60) throw new Error('На сегодня лимит сообщений исчерпан');
+  await db.query('INSERT INTO ai_msgs (tg_id, role, text) VALUES ($1, $2, $3)', [tgId, 'user', text]);
+  const hist = (await db.query('SELECT role, text FROM ai_msgs WHERE tg_id = $1 ORDER BY id DESC LIMIT 30', [tgId])).rows.reverse();
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 800, system: aiSystem(c.state, c.slot), messages: hist.map((m: any) => ({ role: m.role, content: m.text })) }),
+  });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok) { console.error('ai', r.status, j?.error?.message); throw new Error('Помощник сейчас недоступен'); }
+  let answer = (j.content || []).map((b: any) => b.text || '').join('').trim();
+  const hint = answer.match(/<hint>([\s\S]*?)<\/hint>/)?.[1]?.trim();
+  answer = answer.replace(/<hint>[\s\S]*?<\/hint>/g, '').trim();
+  await db.query('INSERT INTO ai_msgs (tg_id, role, text) VALUES ($1, $2, $3)', [tgId, 'assistant', answer]);
+  if (hint && c.state.users[other(c.slot)]) await db.query('INSERT INTO ai_hints (couple_id, slot, text) VALUES ($1, $2, $3)', [c.id, other(c.slot), hint.slice(0, 300)]);
+  return aiGet({ tgId });
+}
+
+async function aiClear({ tgId }: Ctx) {
+  await db.query('DELETE FROM ai_msgs WHERE tg_id = $1', [tgId]);
+  return aiGet({ tgId });
 }
 
 // ---- Telegram ----
@@ -145,6 +214,9 @@ const routes: Record<string, (ctx: Ctx, body: any) => Promise<unknown>> = {
   'POST /api/register': register,
   'POST /api/join': join,
   'POST /api/op': op,
+  'GET /api/ai': aiGet,
+  'POST /api/ai': aiSend,
+  'POST /api/ai/clear': aiClear,
 };
 
 http.createServer(async (req, res) => {

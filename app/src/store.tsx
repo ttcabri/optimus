@@ -13,7 +13,7 @@ const loadLocal = (): State => {
   return fresh();
 };
 
-async function api(path: string, body?: unknown) {
+export async function api(path: string, body?: unknown) {
   const r = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: { 'content-type': 'application/json', 'x-init-data': tg?.initData ?? '' },

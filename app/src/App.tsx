@@ -7,6 +7,7 @@ import { Main, Achievements, Quest, Search, DateScreen } from './screens/Game';
 import { Wishlist } from './screens/Wishes';
 import { Wallet, Shop, MyShop } from './screens/Sparks';
 import { Settings } from './screens/Settings';
+import { Assistant } from './screens/Assistant';
 
 const ToastC = createContext<(t: string) => void>(() => {});
 export const useToast = () => useContext(ToastC);
@@ -48,6 +49,7 @@ export default function App() {
       case 'quiz': screen = <Quiz />; break;
       case 'quizres': screen = <QuizResults />; break;
       case 'settings': screen = <Settings />; break;
+      case 'ai': screen = <Assistant />; break;
       default: screen = <Main />;
     }
   }

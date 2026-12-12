@@ -91,6 +91,12 @@ export function Main() {
         </div>
       )}
 
+      <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go('ai')}>
+        <Tile icon="heart" color="#AF52DE" size={48} />
+        <div className="cell-main"><span className="h3">Помощник пары</span><span className="sub">Поговорить наедине и получить совет</span></div>
+        <span style={{ fontSize: 22, color: '#C7C7CC' }}>›</span>
+      </button>
+
       <div className="col">
         <span className="h2">Анкета пары</span>
         <button className="card row" style={{ gap: 14, textAlign: 'left' }} onClick={() => go(answered < total ? 'quiz' : 'quizres')}>
