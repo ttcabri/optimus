@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { daysTogether, levelOf, other, streakWeeks, useStore, XP_PER_LEVEL } from '../store';
 import { ACHIEVEMENTS, ACH_BY_ID, CATS, TIERS, catColor, type CatId } from '../data/achievements';
 import { questionsFor } from '../data/quiz';
-import { recommend } from '../profile';
 import { dayKey, qotdFor } from '../data/qotd';
 import { AWARDS } from '../data/awards';
+import { PATH, PATH_IDS, pathState } from '../data/path';
 import { QuestPhotos } from './Album';
 import { Avatar, BackLink, Icon, Medal, Screen, Spark, Tile, plural, useNav } from '../ui';
 import { useToast } from '../App';
@@ -22,7 +22,6 @@ export function Main() {
   const QS = questionsFor(s.adultOn);
   const answered = QS.filter(q => q.key ? s.quizText?.[s.me]?.[q.key] : s.quiz[s.me]?.[q.id]?.length).length;
   const total = QS.length;
-  const ideas = recommend(s, ACHIEVEMENTS, 3);
   const circ = 2 * Math.PI * 40;
   const today = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -85,20 +84,7 @@ export function Main() {
         <Icon name="plus" size={22} color="#fff" width={2.6} />Отметить свидание
       </button>
 
-      {ideas.length > 0 && (
-        <div className="col">
-          <span className="h2">Идеи на эту неделю</span>
-          <div className="group">
-            {ideas.map(a => (
-              <button key={a.id} className="cell" onClick={() => go('quest:' + a.id)}>
-                <Tile icon={a.icon} color={catColor(a.cat)} />
-                <div className="cell-main"><span className="cell-title" style={{ fontWeight: 600 }}>{a.name}</span><span className="cell-sub">{a.desc}</span></div>
-                <svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="#C7C7CC" strokeWidth="2" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      <PathCard />
 
       <QotdCard />
 
@@ -169,6 +155,36 @@ export function MarksCard() {
   );
 }
 
+function PathCard() {
+  const { s } = useStore();
+  const { go } = useNav();
+  const p = pathState(s.achDone, daysTogether(s));
+  const left = Math.max(0, p.need - p.got);
+  return (
+    <div className="col" style={{ gap: 10 }}>
+      <div className="row-between"><span className="h2">Путь пары</span><span className="sub">Глава {p.current + 1} из {PATH.length}</span></div>
+      <div className="card col" style={{ gap: 4, padding: 0, overflow: 'hidden' }}>
+        <div className="col" style={{ gap: 6, padding: '14px 16px', background: '#1C1C1E', color: '#fff' }}>
+          <span style={{ fontSize: 20, fontWeight: 700 }}>{p.chapter.title}</span>
+          <span style={{ fontSize: 14, color: '#AEAEB2' }}>{p.chapter.sub}</span>
+          <div className="bar" style={{ background: '#3A3A3C', height: 6 }}><div style={{ width: `${(p.got / p.chapter.ids.length) * 100}%`, background: '#FF2D55' }} /></div>
+          <span style={{ fontSize: 13, color: '#AEAEB2' }}>{p.current >= PATH.length - 1 ? `Собрано ${p.got} из ${p.chapter.ids.length}` : left > 0 ? `Соберите ещё ${left}, и откроется глава ${p.current + 2}` : p.waitDays > 0 ? `Следующая глава откроется через ${p.waitDays} ${plural(p.waitDays, 'день', 'дня', 'дней')} вместе` : `Собрано ${p.got} из ${p.chapter.ids.length}`}</span>
+        </div>
+        {p.chapter.ids.map(id => {
+          const a = ACH_BY_ID[id]; const done = !!s.achDone[id];
+          return (
+            <button key={id} className="cell" onClick={() => go('quest:' + id)} style={{ opacity: done ? 0.55 : 1 }}>
+              <span className="check" style={{ background: done ? '#34C759' : '#fff', border: done ? 'none' : '2px solid #C7C7CC' }}><Icon name="check" size={14} color="#fff" width={3.5} /></span>
+              <div className="cell-main"><span className="cell-title" style={{ fontWeight: 600 }}>{a.name}</span><span className="cell-sub">{a.desc}</span></div>
+              <svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="#C7C7CC" strokeWidth="2" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function QotdCard() {
   const { s, actions, partner, me } = useStore();
   const day = dayKey();
@@ -231,21 +247,26 @@ export function Achievements() {
   const cats = visibleCats(s.adultOn).slice().sort((x, y) => (x.id === 'dreams' ? -1 : y.id === 'dreams' ? 1 : 0));
   const total = ACHIEVEMENTS.filter(a => (s.adultOn || a.cat !== 'adult') && a.cat !== 'secret').length;
   const got = Object.keys(s.achDone).filter(id => ACH_BY_ID[id]?.cat !== 'secret').length;
+  const ps = pathState(s.achDone, daysTogether(s));
+  const openPath = new Set(PATH.slice(0, ps.unlocked).flatMap(c => c.ids));
+  const visible = (id: string, cat: string) => !!s.achDone[id] || openPath.has(id) || cat === 'dreams';
+  void PATH_IDS;
   return (
     <Screen tabs>
       <div className="row-between" style={{ alignItems: 'flex-end', marginTop: 8 }}>
         <h1 className="large">{tab === 'tasks' ? 'Моменты' : 'Награды'}</h1>
-        <span style={{ fontSize: 17, fontWeight: 600, color: '#8E8E93' }}>{tab === 'tasks' ? `${got} из ${total}` : `${Object.keys(s.awards ?? {}).length} из ${AWARDS.filter(a => s.adultOn || !a.adult).length}`}</span>
+        <span style={{ fontSize: 17, fontWeight: 600, color: '#8E8E93' }}>{tab === 'tasks' ? `открыто ${got} из ${total}` : `${Object.keys(s.awards ?? {}).length} из ${AWARDS.filter(a => s.adultOn || !a.adult).length}`}</span>
       </div>
       <div className="row" style={{ background: '#E5E5EA', borderRadius: 10, padding: 2 }}>
         {(['tasks', 'awards'] as const).map(t => <button key={t} onClick={() => setTab(t)} style={{ flex: 1, height: 32, borderRadius: 8, fontWeight: 600, fontSize: 15, background: tab === t ? '#fff' : 'transparent' }}>{t === 'tasks' ? 'Моменты' : 'Награды'}</button>)}
       </div>
       {tab === 'awards' && <AwardsGrid />}
+      {tab === 'tasks' && <span className="sub">Большинство моментов спрятано. Они открываются сами, когда вы отмечаете свидание, похожее на них. Моменты из «Пути пары» и «Мечты мира» видны сразу.</span>}
       {tab === 'tasks' && cats.map(c => {
         const full = ACHIEVEMENTS.filter(a => a.cat === c.id);
         const done = full.filter(a => s.achDone[a.id]).length;
         const isOpen = open === c.id; const dream = c.id === 'dreams';
-        const list = [...full].sort((x, y) => Number(!!s.achDone[y.id]) - Number(!!s.achDone[x.id]));
+        const list = [...full].sort((x, y) => Number(visible(y.id, y.cat)) - Number(visible(x.id, x.cat)) || Number(!!s.achDone[y.id]) - Number(!!s.achDone[x.id]));
         return (
           <div className="col" key={c.id} style={{ gap: 10 }}>
             <button className="card row-between" onClick={() => setOpen(isOpen ? null : c.id)} style={{ background: dream ? '#1C1C1E' : '#fff', color: dream ? '#fff' : '#000', textAlign: 'left' }}>
@@ -263,11 +284,16 @@ export function Achievements() {
             </button>
             {isOpen && (
               <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', rowGap: 16, columnGap: 4, padding: '16px 8px' }}>
-                {list.map(a => (
+                {list.map(a => visible(a.id, a.cat) ? (
                   <button key={a.id} className="col" style={{ alignItems: 'center', gap: 8 }} onClick={() => go('quest:' + a.id)}>
                     <Medal a={a} done={!!s.achDone[a.id]} size={72} />
                     <span style={{ fontSize: 13, fontWeight: 600, textAlign: 'center', color: s.achDone[a.id] ? '#000' : '#6C6C70' }}>{a.name}</span>
                   </button>
+                ) : (
+                  <div key={a.id} className="col" style={{ alignItems: 'center', gap: 8 }}>
+                    <div className="medal" style={{ width: 72, height: 72, background: '#F2F2F7', color: '#C7C7CC', fontSize: 30, fontWeight: 700 }}>?</div>
+                    <span style={{ fontSize: 13, color: '#C7C7CC' }}>Скрыто</span>
+                  </div>
                 ))}
               </div>
             )}

@@ -28,7 +28,8 @@ export function LogDate({ preset }: { preset?: string }) {
     const { id, done } = actions.logDate(day, text, picked);
     await done;
     for (const f of files) await add(f, { dateId: id, place: s.quizText?.[s.me]?.city, by: me.id });
-    toast(picked.length ? `Свидание и ${picked.length} ${picked.length === 1 ? 'момент' : 'момента'} засчитаны` : 'Свидание отмечено');
+    const fresh = picked.filter(id => !s.achDone[id]);
+    toast(fresh.length ? `Открыт новый момент: ${ACH_BY_ID[fresh[0]].name}${fresh.length > 1 ? ` и ещё ${fresh.length - 1}` : ''}` : picked.length ? 'Свидание засчитано' : 'Свидание отмечено');
     replace('main');
   };
 
@@ -45,7 +46,7 @@ export function LogDate({ preset }: { preset?: string }) {
 
       {found.length > 0 && (
         <div className="col">
-          <span className="cap" style={{ paddingLeft: 16 }}>Похоже на эти моменты</span>
+          <span className="cap" style={{ paddingLeft: 16 }}>Похоже, вы открыли эти моменты</span>
           <div className="group">
             {found.map(a => {
               const on = picked.includes(a.id); const got = !!s.achDone[a.id];
