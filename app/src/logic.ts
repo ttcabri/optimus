@@ -17,7 +17,10 @@ export type DateRec = {
 };
 export type LogKind = 'date' | 'intim' | 'fight' | 'peace';
 export type LogEntry = { id: string; kind: LogKind; at: string; by: UID };
-export type Wish = { id: string; owner: UID | 'shared'; title: string; kind: 'Подарок' | 'Впечатление' | 'Цель'; price: string; bookedBy: UID | null; done: boolean };
+export type Shelf = 'near' | 'trip' | 'try' | 'film';
+const SHELF_IDS = ['near', 'trip', 'try', 'film'];
+export type Idea = { id: string; url: string; platform: string; title: string; author: string; thumb: string; shelf: Shelf; by: UID; likes: Partial<Record<UID, boolean>>; at: string };
+export type Wish = { id: string; owner: UID | 'shared'; title: string; kind: 'Подарок' | 'Впечатление' | 'Цель'; price: string; url?: string; bookedBy: UID | null; done: boolean };
 export type Good = { id: string; title: string; price: number; limit: string };
 export type Coupon = { id: string; seller: UID; buyer: UID; title: string; status: 'pending' | 'done'; at: string };
 export type HistoryItem = { what: string; amount: number; at: string };
@@ -31,6 +34,7 @@ export type State = {
   achDone: Record<string, string>;
   dates: DateRec[];
   wishes: Wish[];
+  ideas: Idea[];
   sparks: Record<UID, number>;
   history: Record<UID, HistoryItem[]>;
   goods: Record<UID, Good[]>;
@@ -58,6 +62,10 @@ export type Op =
   | { t: 'checkAuto' }
   | { t: 'addWish'; w: Wish }
   | { t: 'removeWish'; id: string }
+  | { t: 'addIdea'; idea: Omit<Idea, 'by' | 'likes' | 'at'> }
+  | { t: 'setIdeaShelf'; id: string; shelf: Shelf }
+  | { t: 'likeIdea'; id: string }
+  | { t: 'removeIdea'; id: string }
   | { t: 'bookWish'; id: string }
   | { t: 'fulfillWish'; id: string }
   | { t: 'addGood'; g: Good }
@@ -93,7 +101,7 @@ const defaultGoods = (): Good[] => [
 export const fresh = (code?: string): State => ({
   users: {}, me: 'a',
   code: code ?? 'VD-' + Math.floor(1000 + Math.random() * 9000),
-  startDate: null, xp: 0, achDone: {}, dates: [], wishes: [],
+  startDate: null, xp: 0, achDone: {}, dates: [], wishes: [], ideas: [],
   sparks: { a: 0, b: 0 }, history: { a: [], b: [] },
   goods: { a: defaultGoods(), b: defaultGoods() },
   coupons: [], quiz: { a: {}, b: {} }, quizText: { a: {}, b: {} }, qotd: {}, jars: [], log: [], awards: {}, peace: null, adultOn: false,
@@ -133,6 +141,7 @@ export function normalize(d: State): State {
   d.quizText.a ??= {}; d.quizText.b ??= {};
   d.qotd ??= {};
   d.jars ??= [];
+  d.ideas ??= [];
   d.log ??= [];
   d.awards ??= {};
   if (d.peace === undefined) d.peace = null;
@@ -216,10 +225,20 @@ export function applyOp(d: State, me: UID, op: Op) {
       if (l && l.by === me && Date.now() - new Date(l.at).getTime() < 86400000) d.log = d.log.filter(x => x.id !== op.id);
       break;
     }
+    case 'addIdea': {
+      const i = op.idea; const cut = (x: unknown, n: number) => String(x ?? '').slice(0, n);
+      if (!/^https?:\/\//.test(String(i.url)) || d.ideas.some(x => x.id === i.id || x.url === i.url) || d.ideas.length >= 500) break;
+      const shelf: Shelf = SHELF_IDS.includes(i.shelf) ? i.shelf : 'try';
+      d.ideas.unshift({ id: cut(i.id, 40), url: cut(i.url, 500), platform: cut(i.platform, 20), title: cut(i.title, 300), author: cut(i.author, 80), thumb: /^https:\/\//.test(String(i.thumb)) ? cut(i.thumb, 1000) : '', shelf, by: me, likes: { [me]: true }, at: now() });
+      break;
+    }
+    case 'setIdeaShelf': { const i = d.ideas.find(x => x.id === op.id); if (i && SHELF_IDS.includes(op.shelf)) i.shelf = op.shelf; break; }
+    case 'likeIdea': { const i = d.ideas.find(x => x.id === op.id); if (i) i.likes[me] = !i.likes[me]; break; }
+    case 'removeIdea': d.ideas = d.ideas.filter(x => x.id !== op.id); break;
     case 'addWish': {
       const w = op.w; if (d.wishes.some(x => x.id === w.id)) break;
       if (w.owner !== 'shared' && w.owner !== me) break;
-      d.wishes.unshift({ id: w.id, owner: w.owner, title: String(w.title).slice(0, 120), kind: w.kind, price: String(w.price ?? '').slice(0, 30), bookedBy: null, done: false });
+      d.wishes.unshift({ id: w.id, owner: w.owner, title: String(w.title).slice(0, 120), kind: w.kind, price: String(w.price ?? '').slice(0, 30), url: /^https?:\/\//.test(String(w.url ?? '')) ? String(w.url).slice(0, 500) : undefined, bookedBy: null, done: false });
       break;
     }
     case 'removeWish': d.wishes = d.wishes.filter(w => !(w.id === op.id && (w.owner === me || w.owner === 'shared'))); break;

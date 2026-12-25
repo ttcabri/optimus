@@ -123,6 +123,79 @@ async function aiClear({ tgId }: Ctx) {
   return aiGet({ tgId });
 }
 
+// ---- Идеи из рилсов ----
+const URL_RE = /https?:\/\/[^\s<>"]+/i;
+function platformOf(u: string) {
+  const h = (() => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } })();
+  if (/instagram\.com$/.test(h)) return 'Instagram';
+  if (/tiktok\.com$/.test(h)) return 'TikTok';
+  if (/youtube\.com$|youtu\.be$/.test(h)) return 'YouTube';
+  if (/google\.[a-z.]+$|goo\.gl$|maps\.app\.goo\.gl$/.test(h)) return 'Карты';
+  return h || 'Ссылка';
+}
+const decode = (x: string) => x.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+async function enrich(url: string) {
+  const platform = platformOf(url);
+  const out = { platform, title: '', author: '', thumb: '' };
+  const get = async (u: string) => { const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000); try { return await fetch(u, { signal: ctl.signal, headers: { 'user-agent': 'Mozilla/5.0 (compatible; VdvoemBot/1.0)', 'accept-language': 'ru,en;q=0.8' } }); } finally { clearTimeout(t); } };
+  try {
+    if (platform === 'TikTok' || platform === 'YouTube') {
+      const api = platform === 'TikTok' ? `https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}` : `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`;
+      const r = await get(api);
+      if (r.ok) { const j: any = await r.json(); out.title = j.title || ''; out.author = j.author_name || ''; out.thumb = j.thumbnail_url || ''; }
+    }
+    if (!out.title) {
+      const r = await get(url);
+      if (r.ok) {
+        const html = (await r.text()).slice(0, 300000);
+        const meta = (k: string) => decode((html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${k}["'][^>]+content=["']([^"']*)`, 'i')) || [])[1] || '');
+        out.title = meta('og:description') || meta('og:title') || decode((html.match(/<title>([^<]*)/i) || [])[1] || '');
+        out.thumb = meta('og:image'); out.author ||= meta('og:site_name');
+      }
+    }
+  } catch (e) { console.error('enrich', platform, (e as Error).message); }
+  out.title = out.title.replace(/\s+/g, ' ').trim().slice(0, 300);
+  return out;
+}
+const TRIP_RE = /travel|trip|hotel|island|beach|country|путешеств|поездк|отел|остров|пляж|страна|город|горы|mountain|bali|paris|italy|santorini|europe|europa|wereld|reizen/i;
+const NEAR_RE = /caf[eé]|coffee|restaurant|bar\b|brunch|bakery|food|кафе|кофе|ресторан|бар\b|завтрак|еда|вкусн|десерт|пицц|бургер|koffie|eten/i;
+const FILM_RE = /trend|тренд|challenge|челлендж|повтор|couplegoals|couple goals|pov|transition|переход/i;
+const guessShelf = (t: string) => (FILM_RE.test(t) ? 'film' : NEAR_RE.test(t) ? 'near' : TRIP_RE.test(t) ? 'trip' : 'try') as 'near' | 'trip' | 'try' | 'film';
+
+async function withCouple(tgId: number, fn: (st: State, slot: UID) => void) {
+  const c = await db.connect();
+  try {
+    await c.query('BEGIN');
+    const { rows } = await c.query('SELECT u.slot, c.id, c.state FROM users u JOIN couples c ON c.id = u.couple_id WHERE u.tg_id = $1 FOR UPDATE OF c', [tgId]);
+    if (!rows[0]) throw new Error('not registered');
+    const st = { ...fresh(''), ...(rows[0].state as State) };
+    fn(st, rows[0].slot);
+    await c.query('UPDATE couples SET state = $2, updated_at = now() WHERE id = $1', [rows[0].id, st]);
+    await c.query('COMMIT');
+    return st;
+  } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
+}
+
+async function addIdeaFrom(tgId: number, url: string, text: string) {
+  const info = await enrich(url);
+  const id = crypto.randomUUID();
+  const shelf = guessShelf(`${info.title} ${text}`);
+  await withCouple(tgId, (st, slot) => applyOp(st, slot, { t: 'addIdea', idea: { id, url, shelf, ...info, title: info.title || text.replace(URL_RE, '').trim() } }));
+  return { id, shelf, ...info };
+}
+const SHELF_NAME: Record<string, string> = { near: 'Рядом с нами', trip: 'Съездить', try: 'Попробовать', film: 'Хотим снять' };
+const shelfKeyboard = (id: string) => ({ inline_keyboard: [
+  [{ text: 'Рядом', callback_data: `sh:${id}:near` }, { text: 'Съездить', callback_data: `sh:${id}:trip` }, { text: 'Попробовать', callback_data: `sh:${id}:try` }, { text: 'Снять', callback_data: `sh:${id}:film` }],
+  [{ text: 'Открыть доску', web_app: { url: PUBLIC + '/?go=ideas' } }],
+] });
+
+async function ideaApi({ tgId }: Ctx, body: any) {
+  const url = (String(body.url ?? '').match(URL_RE) || [])[0];
+  if (!url) throw new Error('Вставь ссылку на ролик или место');
+  await addIdeaFrom(tgId, url, String(body.url));
+  return getMe(tgId);
+}
+
 // ---- Telegram ----
 async function tgApi(method: string, body: unknown) {
   const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -150,21 +223,49 @@ async function setupBot() {
   botName = me?.result?.username || '';
   console.log('bot', botName);
   if (!PUBLIC) return console.log('PUBLIC_URL missing, webhook not set');
-  console.log('setWebhook', (await tgApi('setWebhook', { url: PUBLIC + HOOK, allowed_updates: ['message'] })).ok);
+  console.log('setWebhook', (await tgApi('setWebhook', { url: PUBLIC + HOOK, allowed_updates: ['message', 'callback_query'] })).ok);
   console.log('menu', (await tgApi('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Вдвоём', web_app: { url: PUBLIC } } })).ok);
   await tgApi('setMyCommands', { commands: [{ command: 'start', description: 'Открыть игру для пары' }] });
 }
 
 async function onUpdate(u: any) {
+  const cb = u?.callback_query;
+  if (cb?.data?.startsWith('sh:')) {
+    const [, id, shelf] = cb.data.split(':');
+    try {
+      await withCouple(cb.from.id, (st, slot) => applyOp(st, slot, { t: 'setIdeaShelf', id, shelf } as Op));
+      await tgApi('answerCallbackQuery', { callback_query_id: cb.id, text: 'Перенёс в «' + (SHELF_NAME[shelf] ?? '') + '»' });
+      if (cb.message) await tgApi('editMessageText', { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: cb.message.text.replace(/«[^»]*»/, '«' + SHELF_NAME[shelf] + '»'), reply_markup: shelfKeyboard(id) });
+    } catch { await tgApi('answerCallbackQuery', { callback_query_id: cb.id, text: 'Не получилось' }); }
+    return;
+  }
   const m = u?.message;
-  if (!m?.text || !m.chat) return;
+  if (!m?.chat) return;
+  const body = String(m.text ?? m.caption ?? '');
+  const link = (body.match(URL_RE) || [])[0];
+  if (link && !body.startsWith('/')) {
+    try {
+      const r = await addIdeaFrom(m.from.id, link, body);
+      const what = r.title ? `\n${r.title.slice(0, 120)}${r.title.length > 120 ? '…' : ''}` : '';
+      await tgApi('sendMessage', { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: `Добавил в «${SHELF_NAME[r.shelf]}» 💞${what}\n\nЕсли полка не та, выбери другую:`, reply_markup: shelfKeyboard(r.id) });
+    } catch (e) {
+      const notReg = (e as Error).message === 'not registered';
+      await tgApi('sendMessage', { chat_id: m.chat.id, text: notReg ? 'Сначала открой игру и зарегистрируйся, потом присылай рилсы 🙂' : 'Не получилось сохранить ссылку, попробуй ещё раз.', reply_markup: notReg ? { inline_keyboard: [[{ text: 'Открыть игру', web_app: { url: PUBLIC } }]] } : undefined });
+    }
+    return;
+  }
+  if (m.video || m.animation) {
+    await tgApi('sendMessage', { chat_id: m.chat.id, text: 'Пришли, пожалуйста, ссылку на ролик: в Инстаграме или Тиктоке нажми «Поделиться» и выбери этот чат. Так я сохраню превью и описание.' });
+    return;
+  }
+  if (!m.text) return;
   const [cmd, arg] = m.text.trim().split(/\s+/);
   if (cmd !== '/start') return;
   const code = (arg || '').toUpperCase().replace(/[^A-Z0-9-]/g, '');
   const url = PUBLIC + (code ? `/?code=${encodeURIComponent(code)}` : '/');
   const text = code
     ? `Тебя позвали в «Вдвоём» 💞\nКод пары: ${code}\n\nЖми кнопку, впиши имя, и вы в одной игре.`
-    : 'Привет! Это «Вдвоём», игра для пары: ачивки, квесты свиданий, хотелки и искры.\n\nЖми кнопку, чтобы начать.';
+    : 'Привет! Это «Вдвоём», игра для пары: книга вашей истории, свидания, хотелки и искры.\n\nУвидел классное место в рилсе? Нажми «Поделиться» и отправь сюда, я сохраню его в «Хотим вместе».\n\nЖми кнопку, чтобы начать.';
   await tgApi('sendMessage', { chat_id: m.chat.id, text, reply_markup: { inline_keyboard: [[{ text: code ? 'Присоединиться' : 'Открыть игру', web_app: { url } }]] } });
 }
 
@@ -271,6 +372,7 @@ const routes: Record<string, (ctx: Ctx, body: any) => Promise<unknown>> = {
   'POST /api/ai/clear': aiClear,
   'GET /api/photos': photosList,
   'POST /api/photo': photoAdd,
+  'POST /api/idea': ideaApi,
   'POST /api/photo/delete': photoDel,
 };
 

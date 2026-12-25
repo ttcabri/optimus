@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { other, useStore, type Wish } from '../store';
 import { Icon, Screen, Sheet, Tile } from '../ui';
 import { useToast } from '../App';
+import { IdeasBoard, openLink } from './Ideas';
 
 const KINDS: Wish['kind'][] = ['Подарок', 'Впечатление', 'Цель'];
 const kindStyle = (k: Wish['kind']) => k === 'Подарок' ? { icon: 'gift', color: '#FF9500' } : k === 'Впечатление' ? { icon: 'star', color: '#AF52DE' } : { icon: 'check', color: '#34C759' };
 
-export function Wishlist() {
+export function Wishlist({ start }: { start?: 'things' | 'ideas' } = {}) {
   const { s, partner, actions } = useStore();
   const toast = useToast();
   const [tab, setTab] = useState<'mine' | 'theirs' | 'shared'>('mine');
@@ -14,22 +15,29 @@ export function Wishlist() {
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<Wish['kind']>('Подарок');
   const [price, setPrice] = useState('');
+  const [url, setUrl] = useState('');
+  const [mode, setMode] = useState<'things' | 'ideas'>(start ?? 'things');
 
   const owner = tab === 'mine' ? s.me : tab === 'theirs' ? other(s.me) : 'shared';
   const list = s.wishes.filter(w => w.owner === owner);
   const canAdd = tab !== 'theirs';
 
   const save = () => {
-    actions.addWish({ owner: owner as Wish['owner'], title: title.trim(), kind, price: price.trim() });
-    setTitle(''); setPrice(''); setOpen(false);
+    actions.addWish({ owner: owner as Wish['owner'], title: title.trim(), kind, price: price.trim(), url: url.trim() || undefined });
+    setTitle(''); setPrice(''); setUrl(''); setOpen(false);
   };
 
   return (
     <Screen tabs>
       <div className="row-between" style={{ alignItems: 'flex-end', marginTop: 8 }}>
         <h1 className="large">Хотелки</h1>
-        {canAdd && <button className="round-btn" aria-label="Добавить хотелку" onClick={() => setOpen(true)}><Icon name="plus" size={18} color="#fff" width={3} /></button>}
+        {mode === 'things' && canAdd && <button className="round-btn" aria-label="Добавить хотелку" onClick={() => setOpen(true)}><Icon name="plus" size={18} color="#fff" width={3} /></button>}
       </div>
+      <div className="seg" style={{ gridTemplateColumns: 'repeat(2, minmax(0,1fr))' }}>
+        <button className={mode === 'things' ? 'on' : ''} onClick={() => setMode('things')}>Вещи</button>
+        <button className={mode === 'ideas' ? 'on' : ''} onClick={() => setMode('ideas')}>Хотим вместе{s.ideas?.length ? ` · ${s.ideas.length}` : ''}</button>
+      </div>
+      {mode === 'ideas' ? <IdeasBoard /> : <>
       <div className="seg" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
         <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>Мои</button>
         <button className={tab === 'theirs' ? 'on' : ''} onClick={() => setTab('theirs')}>{partner?.name ?? 'Партнёра'}</button>
@@ -54,6 +62,7 @@ export function Wishlist() {
                 <div className="cell-main" style={{ gap: 3 }}>
                   <span className="cell-title" style={{ fontWeight: 500, textDecoration: w.done ? 'line-through' : 'none' }}>{w.title}</span>
                   <span className="cell-sub">{w.kind}{w.price ? ' · ' + w.price : ''}</span>
+                  {w.url && <button onClick={() => openLink(w.url!)} style={{ alignSelf: 'flex-start', color: '#007AFF', fontSize: 14, fontWeight: 600 }}>Открыть ссылку ↗</button>}
                   {tab === 'theirs' && bookedByMe && !w.done && <span className="tag" style={{ alignSelf: 'flex-start', background: '#E3F6E8', color: '#1A7F37', fontSize: 12, padding: '3px 8px' }}>Ты забронировал(а) · не видно</span>}
                 </div>
                 {tab === 'theirs' && !w.done && (
@@ -69,6 +78,7 @@ export function Wishlist() {
         </div>
       )}
       {tab === 'theirs' && <div className="row" style={{ gap: 10, color: '#6C6C70', fontSize: 14, alignItems: 'flex-start' }}><Icon name="lock" size={18} color="#8E8E93" /><span>Бронь секретная: хозяин хотелки не узнает, что подарок уже в пути</span></div>}
+      </>}
 
       <Sheet open={open} onClose={() => setOpen(false)} title={tab === 'shared' ? 'Общая хотелка' : 'Моя хотелка'}>
         <input className="field" placeholder="Что хочется?" value={title} onChange={e => setTitle(e.target.value)} aria-label="Название" autoFocus />
@@ -76,6 +86,7 @@ export function Wishlist() {
           {KINDS.map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k}</button>)}
         </div>
         <input className="field" placeholder="Примерная цена, необязательно" value={price} onChange={e => setPrice(e.target.value)} aria-label="Цена" />
+        <input className="field" inputMode="url" placeholder="Ссылка на товар или сайт, необязательно" value={url} onChange={e => setUrl(e.target.value)} aria-label="Ссылка" />
         <button className="btn primary" disabled={!title.trim()} onClick={save}>Добавить</button>
       </Sheet>
     </Screen>

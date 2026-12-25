@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { applyOp, COLORS, fresh, other, uid, type Good, type Op, type Place, type State, type UID, type User, type Wish } from './logic';
+import { applyOp, COLORS, fresh, other, uid, type Good, type Op, type Place, type State, type UID, type User, type Wish, type Idea, type Shelf } from './logic';
 
 export * from './logic';
 
@@ -57,6 +57,10 @@ function makeActions(dispatch: (op: Op) => Promise<unknown>, setLocal: (fn: (d: 
     qotd: (day: string, text: string) => dispatch({ t: 'qotd', day, text }),
     addJar: (title: string, target: number) => dispatch({ t: 'addJar', id: uid(), title, target }),
     putJar: (id: string, amount: number) => dispatch({ t: 'putJar', id, amount }),
+    addIdea: (idea: Omit<Idea, 'by' | 'likes' | 'at'>) => dispatch({ t: 'addIdea', idea }),
+    setIdeaShelf: (id: string, shelf: Shelf) => dispatch({ t: 'setIdeaShelf', id, shelf }),
+    likeIdea: (id: string) => dispatch({ t: 'likeIdea', id }),
+    removeIdea: (id: string) => dispatch({ t: 'removeIdea', id }),
     removeJar: (id: string) => dispatch({ t: 'removeJar', id }),
     logDate: (day: string, text: string, achIds: string[]): { id: string; done: Promise<unknown> } => { const id = uid(); const done = dispatch({ t: 'logDate', id, day, text, achIds }); return { id, done }; },
     toggleFirst: (id: string) => dispatch({ t: 'toggleFirst', id }),

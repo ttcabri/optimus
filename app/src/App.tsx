@@ -18,7 +18,7 @@ export const useToast = () => useContext(ToastC);
 
 export default function App() {
   const { s, actions, ready, registered, server, error } = useStore();
-  const [stack, setStack] = useState<string[]>(() => (new URLSearchParams(location.search).get('go') === 'log' ? ['main', 'log'] : ['main']));
+  const [stack, setStack] = useState<string[]>(() => { const g = new URLSearchParams(location.search).get('go'); return g === 'log' ? ['main', 'log'] : g === 'ideas' ? ['main', 'ideas'] : ['main']; });
   const [toast, setToast] = useState<string | null>(null);
   const route = stack[stack.length - 1];
 
@@ -49,6 +49,7 @@ export default function App() {
       case 'search': screen = <Search id={arg} />; break;
       case 'date': screen = <DateScreen id={arg} />; break;
       case 'wish': screen = <Wishlist />; break;
+      case 'ideas': screen = <Wishlist key="ideas" start="ideas" />; break;
       case 'wallet': screen = <Wallet />; break;
       case 'shop': screen = <Shop />; break;
       case 'myshop': screen = <MyShop />; break;
