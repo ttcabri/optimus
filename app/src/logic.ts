@@ -14,13 +14,14 @@ export type DateRec = {
   first?: Partial<Record<UID, boolean>>;  // «для меня впервые», у каждого своё
   note?: string;        // рассказ о свидании, если его отметили задним числом
   achIds?: string[];    // какие моменты засчитаны этим свиданием
+  ideaId?: string;      // свидание по идее из рилса
   by?: UID;
 };
 export type LogKind = 'date' | 'intim' | 'fight' | 'peace';
 export type LogEntry = { id: string; kind: LogKind; at: string; by: UID };
 export type Shelf = 'near' | 'trip' | 'try' | 'film';
 const SHELF_IDS = ['near', 'trip', 'try', 'film'];
-export type Idea = { id: string; url: string; platform: string; title: string; author: string; thumb: string; shelf: Shelf; by: UID; likes: Partial<Record<UID, boolean>>; at: string };
+export type Idea = { id: string; url: string; platform: string; title: string; author: string; thumb: string; shelf: Shelf; by: UID; likes: Partial<Record<UID, boolean>>; at: string; dateId?: string };
 export type Wish = { id: string; owner: UID | 'shared'; title: string; kind: 'Подарок' | 'Впечатление' | 'Цель'; price: string; url?: string; bookedBy: UID | null; done: boolean };
 export type Good = { id: string; title: string; price: number; limit: string };
 export type Coupon = { id: string; seller: UID; buyer: UID; title: string; status: 'pending' | 'done'; at: string };
@@ -82,7 +83,7 @@ export type Op =
   | { t: 'addJar'; id: string; title: string; target: number }
   | { t: 'putJar'; id: string; amount: number }
   | { t: 'removeJar'; id: string }
-  | { t: 'logDate'; id: string; day: string; text: string; achIds: string[] }
+  | { t: 'logDate'; id: string; day: string; text: string; achIds: string[]; ideaId?: string }
   | { t: 'toggleFirst'; id: string }
   | { t: 'mark'; id: string; kind: LogKind }
   | { t: 'unmark'; id: string }
@@ -206,6 +207,8 @@ export function applyOp(d: State, me: UID, op: Op) {
       const at = new Date(op.day + 'T12:00:00Z').toISOString();
       d.dates.unshift({ id: op.id, achId: ids[0] ?? 'free', achIds: ids, note: String(op.text ?? '').trim().slice(0, 2000), by: me, when: op.day, steps: [], spent: 0, budget: null, rating: {}, confirm: { [me]: true }, status: 'done', createdAt: at, doneAt: at });
       d.xp += 30; award(d, members(d), 15, 'Свидание');
+      const idea = op.ideaId ? d.ideas.find(x => x.id === op.ideaId) : undefined;
+      if (idea && !idea.dateId) { idea.dateId = op.id; d.dates[0].ideaId = idea.id; d.xp += 20; award(d, members(d), 20, 'Идея из рилса исполнена'); }
       for (const id of ids) {
         const a = ACH_BY_ID[id]; const first = !d.achDone[id];
         if (first) d.achDone[id] = at;

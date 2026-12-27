@@ -47,6 +47,9 @@ function IdeaSheet({ i, onClose }: { i: Idea; onClose: () => void }) {
           </div>
         </button>
         <button className="btn primary" onClick={() => openLink(i.url)}>{i.platform === 'Карты' ? 'Открыть на карте' : /Instagram|TikTok|YouTube/.test(i.platform) ? 'Смотреть ролик' : 'Открыть ссылку'}</button>
+        {i.dateId
+          ? <button className="card row-between" style={{ background: '#E3F6E8' }} onClick={() => { onClose(); go('date:' + i.dateId); }}><span style={{ fontWeight: 700, color: '#1A7F37' }}>✓ Сделали</span><span className="sub">Открыть страницу ›</span></button>
+          : <button className="btn" style={{ background: '#34C759', color: '#fff' }} onClick={() => { onClose(); go('log:idea-' + i.id); }}>Сделали! Отметить свидание</button>}
         <button className="card row-between" onClick={() => actions.likeIdea(i.id)}>
           <span style={{ fontWeight: 600, color: mine ? '#FF2D55' : '#000' }}>{mine ? '♥ Я хочу' : '♡ Тоже хочу'}</span>
           <span className="sub">{theirs ? `${s.users[other(s.me)]?.name ?? 'Партнёр'} хочет` : 'Партнёр пока не отметил'}</span>
@@ -104,7 +107,8 @@ export function IdeasBoard() {
   const [busy, setBusy] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const ideas = s.ideas ?? [];
-  const both = ideas.filter(i => i.likes.a && i.likes.b);
+  const doneIdeas = ideas.filter(i => i.dateId);
+  const both = ideas.filter(i => i.likes.a && i.likes.b && !i.dateId);
   const current = openId ? ideas.find(i => i.id === openId) ?? null : null;
 
   const add = async () => {
@@ -131,7 +135,8 @@ export function IdeasBoard() {
       </div>
       {!ideas.length && <span className="sub" style={{ textAlign: 'center' }}>Здесь появятся ваши идеи: кафе, места, поездки и ролики, которые хотите снять.</span>}
       {both.length > 0 && <Row title="Оба хотим ♥" sub="Вы оба отметили эти идеи" list={both} onOpen={i => setOpenId(i.id)} />}
-      {SHELVES.map(sh => { const l = ideas.filter(i => i.shelf === sh.id); return l.length ? <Row key={sh.id} title={sh.name} sub={sh.sub} list={l} onOpen={i => setOpenId(i.id)} /> : null; })}
+      {SHELVES.map(sh => { const l = ideas.filter(i => i.shelf === sh.id && !i.dateId); return l.length ? <Row key={sh.id} title={sh.name} sub={sh.sub} list={l} onOpen={i => setOpenId(i.id)} /> : null; })}
+      {doneIdeas.length > 0 && <Row title="Сделали ✓" sub="Идеи, которые вы уже прожили" list={doneIdeas} onOpen={i => setOpenId(i.id)} />}
       {current && <IdeaSheet i={current} onClose={() => setOpenId(null)} />}
     </div>
   );

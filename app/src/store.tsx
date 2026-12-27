@@ -63,7 +63,7 @@ function makeActions(dispatch: (op: Op) => Promise<unknown>, setLocal: (fn: (d: 
     setSheet: (key: string, value: string) => dispatch({ t: 'setSheet', key, value }),
     removeIdea: (id: string) => dispatch({ t: 'removeIdea', id }),
     removeJar: (id: string) => dispatch({ t: 'removeJar', id }),
-    logDate: (day: string, text: string, achIds: string[]): { id: string; done: Promise<unknown> } => { const id = uid(); const done = dispatch({ t: 'logDate', id, day, text, achIds }); return { id, done }; },
+    logDate: (day: string, text: string, achIds: string[], ideaId?: string): { id: string; done: Promise<unknown> } => { const id = uid(); const done = dispatch({ t: 'logDate', id, day, text, achIds, ideaId }); return { id, done }; },
     toggleFirst: (id: string) => dispatch({ t: 'toggleFirst', id }),
     mark: (kind: 'date' | 'intim' | 'fight') => dispatch({ t: 'mark', id: uid(), kind }),
     unmark: (id: string) => dispatch({ t: 'unmark', id }),

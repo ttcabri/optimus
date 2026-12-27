@@ -9,12 +9,15 @@ import { useToast } from '../App';
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // «Отметить свидание»: рассказываешь, что было, приложение находит подходящие моменты.
-export function LogDate({ preset }: { preset?: string }) {
+export function LogDate({ preset: presetArg }: { preset?: string }) {
   const { s, me, actions } = useStore();
+  const ideaId = presetArg?.startsWith('idea-') ? presetArg.slice(5) : undefined;
+  const idea = ideaId ? s.ideas?.find(i => i.id === ideaId) : undefined;
+  const preset = ideaId ? (idea ? matchMoments(idea.title, s.adultOn, 1)[0]?.id : undefined) : presetArg;
   const { replace } = useNav();
   const toast = useToast();
   const { add } = usePhotos();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(idea ? `Сделали идею из рилса: ${idea.title}`.slice(0, 300) : '');
   const [day, setDay] = useState(today());
   const [picked, setPicked] = useState<string[]>(preset ? [preset] : []);
   const [files, setFiles] = useState<File[]>([]);
@@ -25,7 +28,7 @@ export function LogDate({ preset }: { preset?: string }) {
 
   const save = async () => {
     setSaving(true);
-    const { id, done } = actions.logDate(day, text, picked);
+    const { id, done } = actions.logDate(day, text, picked, ideaId);
     await done;
     for (const f of files) await add(f, { dateId: id, place: s.quizText?.[s.me]?.city, by: me.id });
     const fresh = picked.filter(id => !s.achDone[id]);
@@ -37,6 +40,12 @@ export function LogDate({ preset }: { preset?: string }) {
     <Screen>
       <BackLink label="Назад" />
       <h1 className="large">Отметить свидание</h1>
+      {idea && (
+        <div className="card row" style={{ gap: 12 }}>
+          <div style={{ width: 54, height: 72, borderRadius: 10, flexShrink: 0, background: idea.thumb ? `#E5E5EA url(${idea.thumb}) center/cover` : '#C13584' }} />
+          <div className="cell-main"><span className="cap">Идея из рилса · +20 XP сверху</span><span style={{ fontSize: 15, fontWeight: 600, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{idea.title || idea.platform}</span></div>
+        </div>
+      )}
       <div className="col">
         <label className="lbl" htmlFor="story">Что было?</label>
         <textarea id="story" className="field" rows={4} value={text} maxLength={2000} onChange={e => setText(e.target.value)}
