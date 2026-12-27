@@ -13,7 +13,7 @@ import { Album } from './screens/Album';
 import { LogDate } from './screens/LogDate';
 import { SheetScreen } from './screens/Sheet';
 import { Book, ChapterScreen } from './screens/Book';
-import { RoadScreen, NodeScreen, RecapScreen } from './screens/Road';
+import { RoadScreen, NodeScreen, RecapScreen, ExamScreen, EventScreen, WrappedScreen } from './screens/Road';
 
 const ToastC = createContext<(t: string) => void>(() => {});
 export const useToast = () => useContext(ToastC);
@@ -47,6 +47,9 @@ export default function App() {
       case 'road': screen = <RoadScreen />; break;
       case 'node': screen = <NodeScreen key={arg} id={arg} />; break;
       case 'recap': screen = <RecapScreen id={arg} />; break;
+      case 'exam': screen = <ExamScreen key={route + stack.length} id={arg} />; break;
+      case 'event': screen = <EventScreen />; break;
+      case 'wrapped': screen = <WrappedScreen />; break;
       case 'ach': screen = <Book />; break;
       case 'chapter': screen = <ChapterScreen id={arg} />; break;
       case 'awards': screen = <AwardsScreen />; break;

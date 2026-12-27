@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useStore } from '../store';
 import { ACH_BY_ID } from '../data/achievements';
 import { usePhotos, type Photo } from '../photos';
-import { BackLink, Icon, Screen, useNav } from '../ui';
+import { Icon, Screen, useNav } from '../ui';
 
 const fmt = (iso: string) => new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -62,9 +62,8 @@ export function Album() {
     const g = groups.find(x => x[0] === k); if (g) g[1].push(p); else groups.push([k, [p]]);
   }
   return (
-    <Screen>
-      <BackLink label="Назад" />
-      <div className="row-between" style={{ alignItems: 'flex-end' }}>
+    <Screen tabs>
+      <div className="row-between" style={{ alignItems: 'flex-end', marginTop: 8 }}>
         <h1 className="large">Альбом</h1>
         <span className="sub">{list.length} фото</span>
       </div>

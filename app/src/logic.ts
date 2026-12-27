@@ -1,7 +1,7 @@
 import { ACH_BY_ID, achExists } from './data/achievements';
 import { AWARD_BY_ID, awardsDue } from './data/awards';
 import { FIELD_SPARKS, SECTION_SPARKS, SHEET_KEYS, sectionOf } from './data/cheatsheet';
-import { NODE_BY_ID, THEME_BY_ID, type RoadNode } from './data/road';
+import { nodeOf, THEME_BY_ID, MISSIONS, CHALLENGES, missionFor, type RoadNode } from './data/road';
 
 export type UID = 'a' | 'b';
 export type User = { id: UID; name: string; color: string };
@@ -55,6 +55,10 @@ export type State = {
   road: Record<string, Partial<Record<UID, RoadEntry>>>;
   roadDone: Record<string, string>;
   chests: Record<string, string>;
+  exams: Record<string, Partial<Record<UID, { score: number; total: number; pass: boolean; at: string }>>>;
+  missions: Record<string, string>;      // 'неделя|uid' -> когда выполнена
+  challenge: { id: number; start: string; days: Partial<Record<UID, string[]>>; done: Partial<Record<UID, string>> } | null;
+  chDone: Partial<Record<UID, number>>;
   peace: { from: UID; at: string; done?: boolean } | null;
   adultOn: boolean;
 };
@@ -79,6 +83,10 @@ export type Op =
   | { t: 'setSheet'; key: string; value: string }
   | { t: 'roadSave'; node: string; e: Partial<RoadEntry> }
   | { t: 'openChest'; theme: string }
+  | { t: 'examDone'; theme: string; score: number; total: number }
+  | { t: 'missionDone'; week: string }
+  | { t: 'chStart'; id: number }
+  | { t: 'chDay'; day: string }
   | { t: 'bookWish'; id: string }
   | { t: 'fulfillWish'; id: string }
   | { t: 'addGood'; g: Good }
@@ -117,7 +125,7 @@ export const fresh = (code?: string): State => ({
   startDate: null, xp: 0, achDone: {}, dates: [], wishes: [], ideas: [], sheet: { a: {}, b: {} }, sheetDone: { a: {}, b: {} },
   sparks: { a: 0, b: 0 }, history: { a: [], b: [] },
   goods: { a: defaultGoods(), b: defaultGoods() },
-  coupons: [], quiz: { a: {}, b: {} }, quizText: { a: {}, b: {} }, qotd: {}, jars: [], log: [], awards: {}, road: {}, roadDone: {}, chests: {}, peace: null, adultOn: false,
+  coupons: [], quiz: { a: {}, b: {} }, quizText: { a: {}, b: {} }, qotd: {}, jars: [], log: [], awards: {}, road: {}, roadDone: {}, chests: {}, exams: {}, missions: {}, challenge: null, chDone: {}, peace: null, adultOn: false,
 });
 
 export const LEVELS = ['Новички', 'Первые шаги', 'Тёплая пара', 'Сладкая парочка', 'Команда', 'Неразлучные', 'Родные души', 'Легенды'];
@@ -159,7 +167,8 @@ export function normalize(d: State): State {
   d.sheetDone ??= { a: {}, b: {} }; d.sheetDone.a ??= {}; d.sheetDone.b ??= {};
   d.log ??= [];
   d.awards ??= {};
-  d.road ??= {}; d.roadDone ??= {}; d.chests ??= {};
+  d.road ??= {}; d.roadDone ??= {}; d.chests ??= {}; d.exams ??= {}; d.missions ??= {}; d.chDone ??= {};
+  if (d.challenge === undefined) d.challenge = null;
   if (d.peace === undefined) d.peace = null;
   return d;
 }
@@ -179,7 +188,7 @@ const filled = (e: RoadEntry | undefined, n: RoadNode) => {
   }
 };
 export function nodeComplete(s: State, id: string) {
-  const n = NODE_BY_ID[id]; if (!n) return false;
+  const n = nodeOf(id); if (!n) return false;
   if (n.kind === 'date') return !!s.achDone[n.achId!] || dateFor(s, n.achId!).some(x => x.status === 'done');
   const r = s.road?.[id] ?? {};
   if (!filled(r.a, n) || !filled(r.b, n)) return false;
@@ -188,19 +197,21 @@ export function nodeComplete(s: State, id: string) {
 }
 // Моя часть сделана: можно идти дальше, даже если партнёр ещё не ответил.
 export function myPartDone(s: State, id: string, u: UID) {
-  const n = NODE_BY_ID[id]; if (!n) return false;
+  const n = nodeOf(id); if (!n) return false;
   if (n.kind === 'date') return nodeComplete(s, id) || dateFor(s, n.achId!).length > 0;
   const r = s.road?.[id] ?? {};
   if (!filled(r[u], n)) return false;
   if (n.kind === 'truths' && filled(r[other(u)], n)) return Number.isInteger(r[u]!.lieGuess);
   return true;
 }
+export const examNeed = (total: number) => (total >= 5 ? total - 1 : Math.max(1, total - 1));
+export const myMission = (week: string, u: UID, code: string) => MISSIONS[missionFor(week, u, code)];
 export const themeComplete = (s: State, themeId: string) => !!THEME_BY_ID[themeId]?.nodes.every(n => nodeComplete(s, n.id));
 function finishNode(d: State, id: string) {
   if (d.roadDone[id] || !nodeComplete(d, id)) return;
-  const n = NODE_BY_ID[id]; const r = d.road[id] ?? {};
+  const n = nodeOf(id)!; const r = d.road[id] ?? {};
   d.roadDone[id] = now(); d.xp += 30;
-  award(d, members(d), 10, 'Путь: ' + n.title);
+  award(d, members(d), 10, (id.startsWith('ev-') ? 'Событие: ' : 'Путь: ') + n.title);
   for (const u of ['a', 'b'] as UID[]) {
     const me = r[u], him = r[other(u)]; if (!me || !him) continue;
     let hits = 0;
@@ -359,7 +370,7 @@ export function applyOp(d: State, me: UID, op: Op) {
       break;
     }
     case 'roadSave': {
-      const n = NODE_BY_ID[op.node]; if (!n || n.kind === 'date' || d.roadDone[op.node]) break;
+      const n = nodeOf(op.node); if (!n || n.kind === 'date' || d.roadDone[op.node]) break;
       const e = op.e ?? {}; const r = (d.road[op.node] ??= {}); const cur: RoadEntry = { ...(r[me] ?? { at: now() }) };
       const idx = (v: unknown, max: number) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < max;
       if (n.kind === 'q' && typeof e.text === 'string') cur.text = e.text.trim().slice(0, 1000) || undefined;
@@ -377,9 +388,39 @@ export function applyOp(d: State, me: UID, op: Op) {
     case 'openChest': {
       const t = THEME_BY_ID[op.theme]; if (!t || d.chests[t.id]) break;
       for (const n of t.nodes) finishNode(d, n.id);
-      if (!themeComplete(d, t.id)) break;
+      if (!themeComplete(d, t.id) || !d.exams[t.id]?.[me]?.pass) break;
       d.chests[t.id] = now(); d.xp += 100;
       award(d, members(d), 50, `Сундук темы «${t.title}»`);
+      break;
+    }
+    case 'examDone': {
+      const t = THEME_BY_ID[op.theme]; if (!t) break;
+      const total = Math.max(0, Math.min(20, Math.round(Number(op.total) || 0)));
+      const score = Math.max(0, Math.min(total, Math.round(Number(op.score) || 0)));
+      const pass = total === 0 || score >= examNeed(total);
+      const e = (d.exams[t.id] ??= {}); const was = e[me]?.pass;
+      e[me] = { score, total, pass, at: now() };
+      if (pass && !was && total) award(d, [me], 20, `Экзамен «${t.title}» сдан`);
+      break;
+    }
+    case 'missionDone': {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(op.week)) break;
+      const k = op.week + '|' + me; if (d.missions[k]) break;
+      d.missions[k] = now(); d.xp += 15; award(d, [me], 20, 'Секретная миссия');
+      break;
+    }
+    case 'chStart': {
+      const c = d.challenge;
+      const busy = c && !(c.done.a && c.done.b) && Date.now() - new Date(c.start).getTime() < 14 * 86400000;
+      if (busy || !Number.isInteger(op.id) || op.id < 0 || op.id >= CHALLENGES.length) break;
+      d.challenge = { id: op.id, start: now(), days: {}, done: {} };
+      break;
+    }
+    case 'chDay': {
+      const c = d.challenge; if (!c || c.done[me] || !/^\d{4}-\d{2}-\d{2}$/.test(op.day)) break;
+      const l = (c.days[me] ??= []); if (l.includes(op.day) || l.length >= 7) break;
+      l.push(op.day);
+      if (l.length >= 7) { c.done[me] = now(); d.chDone[me] = (d.chDone[me] ?? 0) + 1; d.xp += 50; award(d, [me], 70, 'Челлендж: ' + CHALLENGES[c.id].title); }
       break;
     }
     case 'qotd': {

@@ -1,4 +1,4 @@
-import { RoadCard } from './Road';
+import { RoadCard, EventCard, MissionCard, ChallengeCard, WrappedCard } from './Road';
 import { useState } from 'react';
 import { daysTogether, levelOf, other, streakWeeks, useStore, XP_PER_LEVEL } from '../store';
 import { ACHIEVEMENTS, ACH_BY_ID, CATS, TIERS, catColor, type CatId } from '../data/achievements';
@@ -6,7 +6,6 @@ import { questionsFor } from '../data/quiz';
 import { dayKey, qotdFor } from '../data/qotd';
 import { AWARDS } from '../data/awards';
 import { PATH, PATH_IDS, pathState } from '../data/path';
-import { BookCard } from './Book';
 import { QuestPhotos } from './Album';
 import { usePhotos } from '../photos';
 import { Avatar, BackLink, Icon, Medal, Screen, Spark, Tile, plural, useNav } from '../ui';
@@ -41,7 +40,11 @@ export function Main() {
         </button>
       </div>
 
+      <WrappedCard />
+      <EventCard />
       <RoadCard />
+      <MissionCard />
+      <ChallengeCard />
 
       <div className="card dark" style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
         <svg width="96" height="96" viewBox="0 0 96 96" aria-hidden="true">
@@ -50,7 +53,7 @@ export function Main() {
           <text x="48" y="57" textAnchor="middle" fontSize="28" fontWeight="700" fill="#fff">{lv.lvl}</text>
         </svg>
         <div className="col" style={{ gap: 4 }}>
-          <span className="cap" style={{ color: '#FF2D55' }}>Уровень пары</span>
+          <span className="cap" style={{ color: '#FF2D55' }}>Титул пары</span>
           <span style={{ fontSize: 22, fontWeight: 700 }}>{lv.name}</span>
           <span style={{ fontSize: 15, color: '#AEAEB2' }}>{lv.inLevel} из {XP_PER_LEVEL} XP до уровня {lv.lvl + 1}</span>
         </div>
@@ -88,8 +91,6 @@ export function Main() {
       <button className="btn primary" style={{ height: 60, fontSize: 18, borderRadius: 18 }} onClick={() => go('log')}>
         <Icon name="plus" size={22} color="#fff" width={2.6} />Отметить свидание
       </button>
-
-      <BookCard />
 
       <QotdCard />
 
