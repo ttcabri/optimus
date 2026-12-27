@@ -1,3 +1,4 @@
+import { RoadCard } from './Road';
 import { useState } from 'react';
 import { daysTogether, levelOf, other, streakWeeks, useStore, XP_PER_LEVEL } from '../store';
 import { ACHIEVEMENTS, ACH_BY_ID, CATS, TIERS, catColor, type CatId } from '../data/achievements';
@@ -39,6 +40,8 @@ export function Main() {
           {partner && <div style={{ marginLeft: -10 }}><Avatar name={partner.name} color={partner.color} ring /></div>}
         </button>
       </div>
+
+      <RoadCard />
 
       <div className="card dark" style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
         <svg width="96" height="96" viewBox="0 0 96 96" aria-hidden="true">

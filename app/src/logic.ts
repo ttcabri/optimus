@@ -1,6 +1,7 @@
 import { ACH_BY_ID, achExists } from './data/achievements';
 import { AWARD_BY_ID, awardsDue } from './data/awards';
 import { FIELD_SPARKS, SECTION_SPARKS, SHEET_KEYS, sectionOf } from './data/cheatsheet';
+import { NODE_BY_ID, THEME_BY_ID, type RoadNode } from './data/road';
 
 export type UID = 'a' | 'b';
 export type User = { id: UID; name: string; color: string };
@@ -17,6 +18,8 @@ export type DateRec = {
   ideaId?: string;      // свидание по идее из рилса
   by?: UID;
 };
+// Ответ одного партнёра в кружке пути.
+export type RoadEntry = { at: string; text?: string; pick?: number; guess?: number; picks?: number[]; guesses?: number[]; items?: string[]; lie?: number; lieGuess?: number; done?: boolean };
 export type LogKind = 'date' | 'intim' | 'fight' | 'peace';
 export type LogEntry = { id: string; kind: LogKind; at: string; by: UID };
 export type Shelf = 'near' | 'trip' | 'try' | 'film';
@@ -49,6 +52,9 @@ export type State = {
   jars: Jar[];
   log: LogEntry[];
   awards: Record<string, string>;
+  road: Record<string, Partial<Record<UID, RoadEntry>>>;
+  roadDone: Record<string, string>;
+  chests: Record<string, string>;
   peace: { from: UID; at: string; done?: boolean } | null;
   adultOn: boolean;
 };
@@ -71,6 +77,8 @@ export type Op =
   | { t: 'likeIdea'; id: string }
   | { t: 'removeIdea'; id: string }
   | { t: 'setSheet'; key: string; value: string }
+  | { t: 'roadSave'; node: string; e: Partial<RoadEntry> }
+  | { t: 'openChest'; theme: string }
   | { t: 'bookWish'; id: string }
   | { t: 'fulfillWish'; id: string }
   | { t: 'addGood'; g: Good }
@@ -109,7 +117,7 @@ export const fresh = (code?: string): State => ({
   startDate: null, xp: 0, achDone: {}, dates: [], wishes: [], ideas: [], sheet: { a: {}, b: {} }, sheetDone: { a: {}, b: {} },
   sparks: { a: 0, b: 0 }, history: { a: [], b: [] },
   goods: { a: defaultGoods(), b: defaultGoods() },
-  coupons: [], quiz: { a: {}, b: {} }, quizText: { a: {}, b: {} }, qotd: {}, jars: [], log: [], awards: {}, peace: null, adultOn: false,
+  coupons: [], quiz: { a: {}, b: {} }, quizText: { a: {}, b: {} }, qotd: {}, jars: [], log: [], awards: {}, road: {}, roadDone: {}, chests: {}, peace: null, adultOn: false,
 });
 
 export const LEVELS = ['Новички', 'Первые шаги', 'Тёплая пара', 'Сладкая парочка', 'Команда', 'Неразлучные', 'Родные души', 'Легенды'];
@@ -151,8 +159,56 @@ export function normalize(d: State): State {
   d.sheetDone ??= { a: {}, b: {} }; d.sheetDone.a ??= {}; d.sheetDone.b ??= {};
   d.log ??= [];
   d.awards ??= {};
+  d.road ??= {}; d.roadDone ??= {}; d.chests ??= {};
   if (d.peace === undefined) d.peace = null;
   return d;
+}
+
+
+// ---------- Путь пары ----------
+const dateFor = (s: State, achId: string) => s.dates.filter(x => x.achId === achId || x.achIds?.includes(achId));
+const filled = (e: RoadEntry | undefined, n: RoadNode) => {
+  if (!e) return false;
+  switch (n.kind) {
+    case 'q': return !!e.text;
+    case 'guess': return Number.isInteger(e.pick) && Number.isInteger(e.guess);
+    case 'pairs': return (e.picks?.length ?? 0) === n.pairs!.length && (e.guesses?.length ?? 0) === n.pairs!.length;
+    case 'truths': return (e.items?.length ?? 0) === 3 && Number.isInteger(e.lie);
+    case 'deed': return !!e.done;
+    default: return false;
+  }
+};
+export function nodeComplete(s: State, id: string) {
+  const n = NODE_BY_ID[id]; if (!n) return false;
+  if (n.kind === 'date') return !!s.achDone[n.achId!] || dateFor(s, n.achId!).some(x => x.status === 'done');
+  const r = s.road?.[id] ?? {};
+  if (!filled(r.a, n) || !filled(r.b, n)) return false;
+  if (n.kind === 'truths') return Number.isInteger(r.a!.lieGuess) && Number.isInteger(r.b!.lieGuess);
+  return true;
+}
+// Моя часть сделана: можно идти дальше, даже если партнёр ещё не ответил.
+export function myPartDone(s: State, id: string, u: UID) {
+  const n = NODE_BY_ID[id]; if (!n) return false;
+  if (n.kind === 'date') return nodeComplete(s, id) || dateFor(s, n.achId!).length > 0;
+  const r = s.road?.[id] ?? {};
+  if (!filled(r[u], n)) return false;
+  if (n.kind === 'truths' && filled(r[other(u)], n)) return Number.isInteger(r[u]!.lieGuess);
+  return true;
+}
+export const themeComplete = (s: State, themeId: string) => !!THEME_BY_ID[themeId]?.nodes.every(n => nodeComplete(s, n.id));
+function finishNode(d: State, id: string) {
+  if (d.roadDone[id] || !nodeComplete(d, id)) return;
+  const n = NODE_BY_ID[id]; const r = d.road[id] ?? {};
+  d.roadDone[id] = now(); d.xp += 30;
+  award(d, members(d), 10, 'Путь: ' + n.title);
+  for (const u of ['a', 'b'] as UID[]) {
+    const me = r[u], him = r[other(u)]; if (!me || !him) continue;
+    let hits = 0;
+    if (n.kind === 'guess' && me.guess === him.pick) hits = 1;
+    if (n.kind === 'pairs') hits = (me.guesses ?? []).filter((g, i) => g === him.picks?.[i]).length;
+    if (n.kind === 'truths' && me.lieGuess === him.lie) hits = 1;
+    if (hits && d.users[u]) award(d, [u], 5 * hits, `Угадал(а): ${n.title}`);
+  }
 }
 
 const TIER_XP: Record<string, [number, number]> = { common: [20, 10], rare: [50, 25], epic: [120, 60], legendary: [400, 200], mythic: [1000, 500] };
@@ -300,6 +356,30 @@ export function applyOp(d: State, me: UID, op: Op) {
       if (!d.peace || d.peace.from === me || d.peace.done) break;
       d.peace.done = true; award(d, ['a', 'b'], 20, 'Помирились');
       d.log.unshift({ id: 'peace-' + Date.now(), kind: 'peace', at: now(), by: me });
+      break;
+    }
+    case 'roadSave': {
+      const n = NODE_BY_ID[op.node]; if (!n || n.kind === 'date' || d.roadDone[op.node]) break;
+      const e = op.e ?? {}; const r = (d.road[op.node] ??= {}); const cur: RoadEntry = { ...(r[me] ?? { at: now() }) };
+      const idx = (v: unknown, max: number) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < max;
+      if (n.kind === 'q' && typeof e.text === 'string') cur.text = e.text.trim().slice(0, 1000) || undefined;
+      if (n.kind === 'guess') { const m = n.options!.length; if (idx(e.pick, m)) cur.pick = e.pick; if (idx(e.guess, m)) cur.guess = e.guess; }
+      if (n.kind === 'pairs') { const m = n.pairs!.length; const ok = (a?: number[]) => Array.isArray(a) && a.length === m && a.every(x => x === 0 || x === 1); if (ok(e.picks)) cur.picks = e.picks; if (ok(e.guesses)) cur.guesses = e.guesses; }
+      if (n.kind === 'truths') {
+        if (!filled(cur, n) && Array.isArray(e.items) && e.items.length === 3 && idx(e.lie, 3)) { const it = e.items.map(x => String(x ?? '').trim().slice(0, 200)); if (it.every(Boolean)) { cur.items = it; cur.lie = e.lie; } }
+        if (idx(e.lieGuess, 3) && filled(r[other(me)], n) && !Number.isInteger(cur.lieGuess)) cur.lieGuess = e.lieGuess;
+      }
+      if (n.kind === 'deed' && e.done) cur.done = true;
+      cur.at = now(); r[me] = cur;
+      finishNode(d, op.node);
+      break;
+    }
+    case 'openChest': {
+      const t = THEME_BY_ID[op.theme]; if (!t || d.chests[t.id]) break;
+      for (const n of t.nodes) finishNode(d, n.id);
+      if (!themeComplete(d, t.id)) break;
+      d.chests[t.id] = now(); d.xp += 100;
+      award(d, members(d), 50, `Сундук темы «${t.title}»`);
       break;
     }
     case 'qotd': {

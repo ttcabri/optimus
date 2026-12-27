@@ -13,6 +13,7 @@ import { Album } from './screens/Album';
 import { LogDate } from './screens/LogDate';
 import { SheetScreen } from './screens/Sheet';
 import { Book, ChapterScreen } from './screens/Book';
+import { RoadScreen, NodeScreen, RecapScreen } from './screens/Road';
 
 const ToastC = createContext<(t: string) => void>(() => {});
 export const useToast = () => useContext(ToastC);
@@ -43,6 +44,9 @@ export default function App() {
   else {
     const [name, arg] = route.split(':');
     switch (name) {
+      case 'road': screen = <RoadScreen />; break;
+      case 'node': screen = <NodeScreen key={arg} id={arg} />; break;
+      case 'recap': screen = <RecapScreen id={arg} />; break;
       case 'ach': screen = <Book />; break;
       case 'chapter': screen = <ChapterScreen id={arg} />; break;
       case 'awards': screen = <AwardsScreen />; break;

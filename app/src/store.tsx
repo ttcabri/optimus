@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { applyOp, COLORS, fresh, other, uid, type Good, type Op, type Place, type State, type UID, type User, type Wish, type Idea, type Shelf } from './logic';
+import { applyOp, COLORS, fresh, other, uid, type Good, type Op, type Place, type State, type UID, type User, type Wish, type Idea, type Shelf, type RoadEntry } from './logic';
 
 export * from './logic';
 
@@ -35,6 +35,8 @@ function makeActions(dispatch: (op: Op) => Promise<unknown>, setLocal: (fn: (d: 
     reset: () => { try { localStorage.removeItem(KEY); } catch { /* empty */ } location.reload(); },
     // shared ops
     setStart: (iso: string) => dispatch({ t: 'setStart', iso }),
+    roadSave: (node: string, e: Partial<RoadEntry>) => dispatch({ t: 'roadSave', node, e }),
+    openChest: (theme: string) => dispatch({ t: 'openChest', theme }),
     toggleAdult: () => dispatch({ t: 'toggleAdult' }),
     startQuest: (achId: string, place?: Place): string => { const id = uid(); dispatch({ t: 'startQuest', id, achId, place }); return id; },
     toggleStep: (id: string, i: number) => dispatch({ t: 'toggleStep', id, i }),
