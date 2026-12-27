@@ -11,6 +11,7 @@ import { Assistant } from './screens/Assistant';
 import { Together } from './screens/Together';
 import { Album } from './screens/Album';
 import { LogDate } from './screens/LogDate';
+import { SheetScreen } from './screens/Sheet';
 import { Book, ChapterScreen } from './screens/Book';
 
 const ToastC = createContext<(t: string) => void>(() => {});
@@ -49,6 +50,7 @@ export default function App() {
       case 'search': screen = <Search id={arg} />; break;
       case 'date': screen = <DateScreen id={arg} />; break;
       case 'wish': screen = <Wishlist />; break;
+      case 'sheet': screen = <SheetScreen />; break;
       case 'ideas': screen = <Wishlist key="ideas" start="ideas" />; break;
       case 'wallet': screen = <Wallet />; break;
       case 'shop': screen = <Shop />; break;

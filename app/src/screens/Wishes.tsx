@@ -3,6 +3,7 @@ import { other, useStore, type Wish } from '../store';
 import { Icon, Screen, Sheet, Tile } from '../ui';
 import { useToast } from '../App';
 import { IdeasBoard, openLink } from './Ideas';
+import { SheetCard } from './Sheet';
 
 const KINDS: Wish['kind'][] = ['Подарок', 'Впечатление', 'Цель'];
 const kindStyle = (k: Wish['kind']) => k === 'Подарок' ? { icon: 'gift', color: '#FF9500' } : k === 'Впечатление' ? { icon: 'star', color: '#AF52DE' } : { icon: 'check', color: '#34C759' };
@@ -38,6 +39,7 @@ export function Wishlist({ start }: { start?: 'things' | 'ideas' } = {}) {
         <button className={mode === 'ideas' ? 'on' : ''} onClick={() => setMode('ideas')}>Хотим вместе{s.ideas?.length ? ` · ${s.ideas.length}` : ''}</button>
       </div>
       {mode === 'ideas' ? <IdeasBoard /> : <>
+      <SheetCard />
       <div className="seg" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
         <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>Мои</button>
         <button className={tab === 'theirs' ? 'on' : ''} onClick={() => setTab('theirs')}>{partner?.name ?? 'Партнёра'}</button>

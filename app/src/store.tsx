@@ -60,6 +60,7 @@ function makeActions(dispatch: (op: Op) => Promise<unknown>, setLocal: (fn: (d: 
     addIdea: (idea: Omit<Idea, 'by' | 'likes' | 'at'>) => dispatch({ t: 'addIdea', idea }),
     setIdeaShelf: (id: string, shelf: Shelf) => dispatch({ t: 'setIdeaShelf', id, shelf }),
     likeIdea: (id: string) => dispatch({ t: 'likeIdea', id }),
+    setSheet: (key: string, value: string) => dispatch({ t: 'setSheet', key, value }),
     removeIdea: (id: string) => dispatch({ t: 'removeIdea', id }),
     removeJar: (id: string) => dispatch({ t: 'removeJar', id }),
     logDate: (day: string, text: string, achIds: string[]): { id: string; done: Promise<unknown> } => { const id = uid(); const done = dispatch({ t: 'logDate', id, day, text, achIds }); return { id, done }; },

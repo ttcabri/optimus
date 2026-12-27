@@ -1,5 +1,6 @@
 import { ACH_BY_ID, achExists } from './data/achievements';
 import { AWARD_BY_ID, awardsDue } from './data/awards';
+import { FIELD_SPARKS, SECTION_SPARKS, SHEET_KEYS, sectionOf } from './data/cheatsheet';
 
 export type UID = 'a' | 'b';
 export type User = { id: UID; name: string; color: string };
@@ -35,6 +36,8 @@ export type State = {
   dates: DateRec[];
   wishes: Wish[];
   ideas: Idea[];
+  sheet: Record<UID, Record<string, string>>;
+  sheetDone: Record<UID, Record<string, string>>;  // за что уже дали искры
   sparks: Record<UID, number>;
   history: Record<UID, HistoryItem[]>;
   goods: Record<UID, Good[]>;
@@ -66,6 +69,7 @@ export type Op =
   | { t: 'setIdeaShelf'; id: string; shelf: Shelf }
   | { t: 'likeIdea'; id: string }
   | { t: 'removeIdea'; id: string }
+  | { t: 'setSheet'; key: string; value: string }
   | { t: 'bookWish'; id: string }
   | { t: 'fulfillWish'; id: string }
   | { t: 'addGood'; g: Good }
@@ -101,7 +105,7 @@ const defaultGoods = (): Good[] => [
 export const fresh = (code?: string): State => ({
   users: {}, me: 'a',
   code: code ?? 'VD-' + Math.floor(1000 + Math.random() * 9000),
-  startDate: null, xp: 0, achDone: {}, dates: [], wishes: [], ideas: [],
+  startDate: null, xp: 0, achDone: {}, dates: [], wishes: [], ideas: [], sheet: { a: {}, b: {} }, sheetDone: { a: {}, b: {} },
   sparks: { a: 0, b: 0 }, history: { a: [], b: [] },
   goods: { a: defaultGoods(), b: defaultGoods() },
   coupons: [], quiz: { a: {}, b: {} }, quizText: { a: {}, b: {} }, qotd: {}, jars: [], log: [], awards: {}, peace: null, adultOn: false,
@@ -142,6 +146,8 @@ export function normalize(d: State): State {
   d.qotd ??= {};
   d.jars ??= [];
   d.ideas ??= [];
+  d.sheet ??= { a: {}, b: {} }; d.sheet.a ??= {}; d.sheet.b ??= {};
+  d.sheetDone ??= { a: {}, b: {} }; d.sheetDone.a ??= {}; d.sheetDone.b ??= {};
   d.log ??= [];
   d.awards ??= {};
   if (d.peace === undefined) d.peace = null;
@@ -235,6 +241,15 @@ export function applyOp(d: State, me: UID, op: Op) {
     case 'setIdeaShelf': { const i = d.ideas.find(x => x.id === op.id); if (i && SHELF_IDS.includes(op.shelf)) i.shelf = op.shelf; break; }
     case 'likeIdea': { const i = d.ideas.find(x => x.id === op.id); if (i) i.likes[me] = !i.likes[me]; break; }
     case 'removeIdea': d.ideas = d.ideas.filter(x => x.id !== op.id); break;
+    case 'setSheet': {
+      if (!SHEET_KEYS.has(op.key)) break;
+      const v = String(op.value ?? '').trim().slice(0, 120);
+      if (v) d.sheet[me][op.key] = v; else delete d.sheet[me][op.key];
+      if (v && !d.sheetDone[me][op.key]) { d.sheetDone[me][op.key] = now(); award(d, [me], FIELD_SPARKS, 'Шпаргалка для подарков'); }
+      const sec = sectionOf(op.key)!;
+      if (v && !d.sheetDone[me]['§' + sec.id] && sec.fields.every(f => d.sheet[me][f.key])) { d.sheetDone[me]['§' + sec.id] = now(); award(d, [me], SECTION_SPARKS, `Раздел «${sec.title}» заполнен`); }
+      break;
+    }
     case 'addWish': {
       const w = op.w; if (d.wishes.some(x => x.id === w.id)) break;
       if (w.owner !== 'shared' && w.owner !== me) break;
