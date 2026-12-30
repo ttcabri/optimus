@@ -122,6 +122,20 @@ async def main() -> None:
             st["reminders"] = rem
             changed = True
             open(_flag6, "w").write("1")
+        _flag7 = _os.path.join(_os.path.dirname(_os.path.abspath(_DBP)), "mig_mrb1")
+        if not _os.path.exists(_flag7):  # 30.12: штраф MRB €67, срок 13.01.2027
+            _tm = ("🚗 Штраф Belastingdienst €67 за опоздание с налогом на машину 82-GXX-5 "
+                   "(boetebeschikking от 30.12.2026). Срок оплаты до 13.01.2027. "
+                   "Реквизиты на странице «Betaalinformatie» в письме. "
+                   "И подключи automatische incasso для MRB в Mijn Belastingdienst, чтобы штрафов больше не было.")
+            rem = st.get("reminders") or []
+            add = [("2027-01-05", "10:00", _tm), ("2027-01-09", "11:00", _tm),
+                   ("2027-01-12", "10:00", "🔴‼️ ЗАВТРА ПОСЛЕДНИЙ ДЕНЬ ‼️🔴\n" + _tm)]
+            for i, (d, t, txt) in enumerate(add):
+                rem.append({"id": f"rmrb_{i}", "d": d, "at": t, "text": txt, "sent": False})
+            st["reminders"] = rem
+            changed = True
+            open(_flag7, "w").write("1")
         if changed:
             await database.save_quest_state(TELEGRAM_USER_ID, st)
     except Exception as e:
